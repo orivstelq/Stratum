@@ -62,6 +62,9 @@ func run(args, environ []string, stdin, stdout, stderr *os.File) int {
 		return runChild(manifest, opts, host, stdin, stdout, stderr, shutdown)
 	}
 	if opts.command == "verify" {
+		if opts.all {
+			return verifyAll(manifest, host, opts.json, stdout, stderr)
+		}
 		return verify(manifest, opts, host, stdout, stderr)
 	}
 	if opts.command == "explain" {
@@ -92,8 +95,12 @@ func run(args, environ []string, stdin, stdout, stderr *os.File) int {
 	if err != nil {
 		return configError(stderr, err)
 	}
-	if err := writeDiff(stdout, inspect.Diff(before.Root, after.Root), opts.json); err != nil {
+	changed, err := writeDiff(stdout, inspect.Diff(before.Root, after.Root), opts.json)
+	if err != nil {
 		return outputError(stderr)
+	}
+	if changed && opts.failOnChange {
+		return 1
 	}
 	return 0
 }
@@ -108,14 +115,16 @@ func outputError(stderr io.Writer) int {
 	return 2
 }
 
-func writeDiff(w io.Writer, changes iter.Seq[inspect.Change], machine bool) error {
+func writeDiff(w io.Writer, changes iter.Seq[inspect.Change], machine bool) (bool, error) {
+	changed := false
 	if !machine {
 		for change := range changes {
+			changed = true
 			if _, err := io.WriteString(w, change.Text()); err != nil {
-				return err
+				return false, err
 			}
 		}
-		return nil
+		return changed, nil
 	}
 
 	// Write a single JSON array without accumulating every rendered path.
@@ -123,22 +132,22 @@ func writeDiff(w io.Writer, changes iter.Seq[inspect.Change], machine bool) erro
 	for change := range changes {
 		data, err := json.Marshal(change)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if _, err := io.WriteString(w, separator); err != nil {
-			return err
+			return false, err
 		}
 		if _, err := w.Write(data); err != nil {
-			return err
+			return false, err
 		}
 		separator = ","
 	}
 	if separator == "[" {
 		_, err := io.WriteString(w, "[]\n")
-		return err
+		return false, err
 	}
 	_, err := io.WriteString(w, "]\n")
-	return err
+	return true, err
 }
 
 func verify(manifest *config.Manifest, opts options, host map[string]string, stdout, stderr io.Writer) int {

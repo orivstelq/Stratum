@@ -7,20 +7,24 @@ import (
 
 const usage = `Usage:
   stratum [--manifest PATH] explain /POINTER --env NAME [--json]
-  stratum [--manifest PATH] diff OLD NEW [--json]
-  stratum [--manifest PATH] verify --env NAME [--json]
+  stratum [--manifest PATH] diff OLD NEW [--fail-on-change] [--json]
+  stratum [--manifest PATH] verify (--env NAME | --all) [--json]
   stratum [--manifest PATH] run --env NAME -- COMMAND [ARGS...]
   stratum [explain|diff|verify|run] --help
   stratum --version
 
 The default manifest is ./stratum.toml. Options may appear before or after
 operands. Use -- to end option parsing.
+verify --all checks up to 32 environments in name order. Failed or
+incomplete verification exits 2. diff --fail-on-change exits 1 on drift.
+Other errors: 2 usage/configuration, 3 secret, 4 launch. run passes
+through the child status.
 `
 
 type options struct {
-	command, manifest, env string
-	operands, child        []string
-	json, help             bool
+	command, manifest, env        string
+	operands, child               []string
+	json, help, all, failOnChange bool
 }
 
 func parseArgs(args []string) (options, error) {
@@ -60,12 +64,10 @@ func parseArgs(args []string) (options, error) {
 		}
 		seen[name] = true
 		switch name {
-		case "--json", "--help":
+		case "--json", "--help", "--all", "--fail-on-change":
 			if assigned {
 				return options{}, errors.New("switch does not take a value")
 			}
-			opts.json = opts.json || name == "--json"
-			opts.help = opts.help || name == "--help"
 		case "--manifest", "--env":
 			if !assigned && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 				i++
@@ -84,6 +86,14 @@ func parseArgs(args []string) (options, error) {
 		}
 	}
 
+	opts.help, opts.json = seen["--help"], seen["--json"]
+	opts.all, opts.failOnChange = seen["--all"], seen["--fail-on-change"]
+	if opts.all && opts.command != "verify" {
+		return options{}, errors.New("--all requires verify")
+	}
+	if opts.failOnChange && opts.command != "diff" {
+		return options{}, errors.New("--fail-on-change requires diff")
+	}
 	if opts.help {
 		if len(opts.operands) != 0 || opts.child != nil || len(seen) != 1 {
 			return options{}, errors.New("help accepts only an optional command")
@@ -96,8 +106,8 @@ func parseArgs(args []string) (options, error) {
 			return options{}, errors.New("explain requires one pointer and --env NAME")
 		}
 	case "verify":
-		if len(opts.operands) != 0 || opts.env == "" {
-			return options{}, errors.New("verify requires --env NAME")
+		if len(opts.operands) != 0 || opts.all == (opts.env != "") {
+			return options{}, errors.New("verify requires exactly one of --env NAME or --all, with no operands")
 		}
 	case "diff":
 		if len(opts.operands) != 2 || opts.env != "" {
