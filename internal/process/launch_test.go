@@ -64,3 +64,24 @@ func TestQueuedShutdownPreventsLaunch(t *testing.T) {
 		t.Fatalf("queued shutdown: %d, %v", code, err)
 	}
 }
+
+// An allowlisted PATH may traverse a symlink before "..". Lexically
+// cleaning that entry would select a different executable.
+func TestChildPathFollowsKernelTraversal(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real", "child")
+	if err := os.MkdirAll(target, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "real", "tool"), nil, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := dir + "/alias/.."
+	got, err := executable("tool", []string{"PATH=" + path})
+	if err != nil || got != path+"/tool" {
+		t.Fatal(got, err)
+	}
+}

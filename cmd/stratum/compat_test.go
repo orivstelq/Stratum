@@ -114,3 +114,46 @@ func TestInspectionSwitches(t *testing.T) {
 		}
 	}
 }
+
+func TestInspectionFailures(t *testing.T) {
+	file := "testdata/compat/stratum.toml"
+	for _, args := range []string{"verify --all --env prod", "verify --env missing", "diff base bad --fail-on-change", "explain /missing --env prod", "verify --env base"} {
+		code, out, diag := inspectCLI(t, file, strings.Fields(args)...)
+		if code != 2 || out != "" || diag == "" {
+			t.Fatal(args, code, out, diag)
+		}
+	}
+	for _, args := range []string{"--help", "verify --all", "verify --all --json", "verify --env prod", "diff base prod", "diff base prod --json", "diff base base --json", "explain /workers --env prod"} {
+		out, err := os.CreateTemp(t.TempDir(), "closed")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.Close()
+		diag, err := os.CreateTemp(t.TempDir(), "stderr")
+		if err != nil {
+			t.Fatal(err)
+		}
+		argv := strings.Fields(args)
+		if args != "--help" {
+			argv = append([]string{"--manifest", file}, argv...)
+		}
+		code := run(argv, nil, os.Stdin, out, diag)
+		diag.Close()
+		if code != 2 || !strings.Contains(readTestFile(t, diag.Name()), "cannot write output") {
+			t.Fatal(args, code)
+		}
+	}
+}
+
+func TestReleaseVersion(t *testing.T) {
+	version, commit := buildVersion, buildCommit
+	defer func() { buildVersion, buildCommit = version, commit }()
+	buildVersion, buildCommit = "v0.2.0-rc.1", strings.Repeat("a", 40)
+	if got := versionLine(); got != "stratum v0.2.0-rc.1 (commit "+buildCommit+")" {
+		t.Fatal(got)
+	}
+	buildVersion, buildCommit = "devel", "unknown"
+	if !strings.HasPrefix(versionLine(), "stratum ") {
+		t.Fatal("missing version prefix")
+	}
+}
