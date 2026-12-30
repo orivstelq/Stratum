@@ -16,10 +16,16 @@ func parseTOML(l *layer, data []byte) (Value, error) {
 	var parser unstable.Parser
 	parser.Reset(data)
 	tableDepth := 1
+	// Only independent top-level assignments can be decoded in batches.
+	// Table headers and dotted keys require document-wide definition tracking.
+	const batchSize = 128
+	flat, count := true, 0
+	var cuts []int
 	for parser.NextExpression() {
 		expr := parser.Expression()
 		switch expr.Kind {
 		case unstable.Table, unstable.ArrayTable:
+			flat = false
 			tableDepth = 1 + tomlKeyLength(expr)
 			if expr.Kind == unstable.ArrayTable {
 				tableDepth++
@@ -28,13 +34,42 @@ func parseTOML(l *layer, data []byte) (Value, error) {
 				return Value{}, errDepth
 			}
 		case unstable.KeyValue:
-			if err := checkTOMLValue(expr.Value(), tableDepth+tomlKeyLength(expr)); err != nil {
+			width := tomlKeyLength(expr)
+			flat = flat && width == 1
+			if flat && count > 0 && count%batchSize == 0 {
+				keys := expr.Key()
+				keys.Next()
+				cuts = append(cuts, int(keys.Node().Raw.Offset))
+			}
+			count++
+			if err := checkTOMLValue(expr.Value(), tableDepth+width); err != nil {
 				return Value{}, err
 			}
 		}
 	}
 	if parser.Error() != nil {
 		return Value{}, errSyntax
+	}
+	if flat && len(cuts) > 0 {
+		// The pinned decoder linearly searches sibling definitions. Keep its
+		// validation within each batch and check decoded names across batches.
+		all := make(map[string]any, min(count, l.nodeLimit))
+		batch := make(map[string]any, batchSize)
+		start := 0
+		for _, end := range append(cuts, len(data)) {
+			clear(batch)
+			if err := toml.Unmarshal(data[start:end], &batch); err != nil {
+				return Value{}, errSyntax
+			}
+			for key, value := range batch {
+				if _, exists := all[key]; exists {
+					return Value{}, errSyntax
+				}
+				all[key] = value
+			}
+			start = end
+		}
+		return tomlValue(l, all, nil, false, 1)
 	}
 	var decoded map[string]any
 	if err := toml.Unmarshal(data, &decoded); err != nil {

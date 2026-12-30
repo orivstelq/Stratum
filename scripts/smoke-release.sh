@@ -24,6 +24,13 @@ scratch=$(mktemp -d "${TMPDIR:-/tmp}/stratum-release.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 tar -xzf "$name.tar.gz" -C "$scratch"
 root=$scratch/$name
+test -x "$root/stratum"
+description=$(file -b "$root/stratum")
+printf '%s\n' "$description"
+case "$target" in
+  linux-amd64) [[ $description == *"ELF 64-bit"*x86-64* ]] ;;
+  darwin-arm64) [[ $description == *Mach-O*arm64* ]] ;;
+esac
 mkdir "$scratch/bin"
 install -m 0755 "$root/stratum" "$scratch/bin/stratum"
 bin=$scratch/bin/stratum
@@ -40,6 +47,13 @@ printf '%s\n' "$change"
 verification=$("$bin" verify --env production --json)
 printf '%s\n' "$verification"
 [[ $verification == '{"status":"ok","schema":"validated"}' ]]
+all=$("$bin" verify --all --json)
+printf '%s\n' "$all"
+[[ $all == '{"status":"ok","environments":[{"environment":"base","status":"ok","schema":"not_configured"},{"environment":"production","status":"ok","schema":"validated"}]}' ]]
+status=0
+ci_change=$("$bin" diff base production --fail-on-change) || status=$?
+[[ $status == 1 && $ci_change == "$change" ]]
+"$bin" diff base base --fail-on-change
 child=$("$bin" run --env production -- /usr/bin/printenv SERVICE_WORKERS)
 printf '%s\n' "$child"
 [[ $child == 4 ]]

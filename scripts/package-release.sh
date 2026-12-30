@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build on Linux using GNU tar and gzip. Run from the repository root.
+# Run from the repository root on Linux or macOS.
 set -euo pipefail
 export LC_ALL=C TZ=UTC GOTOOLCHAIN=local GOENV=off GOFLAGS= GOEXPERIMENT= GOTELEMETRY=off
 unset TAR_OPTIONS GZIP
 
-if [[ $# != 3 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ || ! $2 =~ ^[0-9a-f]{40}(-dirty)?$ ]]; then
+if [[ $# != 3 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ || ! $2 =~ ^[0-9a-f]{40}(-dirty)?$ ]]; then
   printf '%s\n' 'Usage: scripts/package-release.sh VERSION COMMIT EMPTY_OUTPUT_DIRECTORY' >&2
   exit 2
 fi
@@ -23,18 +23,18 @@ fi
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/stratum-release.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 archives=()
+go build -trimpath -buildvcs=false -o "$scratch/archive" ./scripts/archive.go
 
 for target in linux-amd64 darwin-arm64; do
   name=stratum-$version-$target
   root=$scratch/$name
   mkdir -p "$root/docs" "$root/examples"
   cp README.md CHANGELOG.md SECURITY.md THIRD_PARTY_NOTICES.md SPEC.md ARCHITECTURE.md "$root/"
-  cp docs/{installation,json-output,m6-audit}.md "$root/docs/"
+  cp docs/{installation,json-output,m6-audit,rc1,release}.md "$root/docs/"
+  cp -R docs/benchmarks "$root/docs/"
   cp -R licenses "$root/"
   cp -R examples/quickstart "$root/examples/"
-  if [[ -f LICENSE ]]; then
-    cp LICENSE "$root/"
-  fi
+  cp LICENSE "$root/"
   GOOS=${target%-*} GOARCH=${target#*-} CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0 \
     go build -trimpath -buildvcs=false \
     -ldflags "-s -w -buildid= -X main.buildVersion=$version -X main.buildCommit=$commit" \
@@ -43,9 +43,7 @@ for target in linux-amd64 darwin-arm64; do
   find "$root" -type f -exec chmod 0644 {} +
   chmod 0755 "$root/stratum"
   archive=$name.tar.gz
-  tar --format=ustar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-    -C "$scratch" -cf - "$name" | gzip -n -9 >"$output/$archive"
-
+  (cd "$scratch" && ./archive "$name") >"$output/$archive"
   gzip -t "$output/$archive"
   unpacked=$(mktemp -d "$scratch/unpack.XXXXXX")
   tar -xzf "$output/$archive" -C "$unpacked"
@@ -55,5 +53,10 @@ for target in linux-amd64 darwin-arm64; do
 done
 
 cd "$output"
-sha256sum "${archives[@]}" >SHA256SUMS
-sha256sum -c SHA256SUMS
+if command -v sha256sum >/dev/null; then
+  sha256sum "${archives[@]}" >SHA256SUMS
+  sha256sum -c SHA256SUMS
+else
+  shasum -a 256 "${archives[@]}" >SHA256SUMS
+  shasum -a 256 -c SHA256SUMS
+fi

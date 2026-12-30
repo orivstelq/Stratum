@@ -1,0 +1,1 @@
+{"$defs":{"num":{"type":"integer"}},"properties":{"workers":{"$ref":"#/$defs/num"}}}

@@ -201,6 +201,49 @@ schema="malformed-schema.json"
 		}
 	})
 
+	t.Run("batch verification and CI diff", func(t *testing.T) {
+		out, diag := invoke(t, 2, "verify", "--all", "--json")
+		var report verificationReport
+		if err := json.Unmarshal([]byte(out), &report); err != nil {
+			t.Fatal(err)
+		}
+		if report.Status != "failed" || len(report.Environments) != 8 {
+			t.Fatal(out)
+		}
+		var rows []string
+		for _, r := range report.Environments {
+			rows = append(rows, r.Environment+" "+r.Status+" "+r.Schema)
+		}
+		if !slices.Equal(rows, []string{
+			"bad_schema failed failed", "invalid failed not_checked", "invalid_schema failed failed",
+			"new ok not_configured", "old ok not_configured", "pending_schema incomplete incomplete",
+			"plain ok not_configured", "valid_schema ok validated",
+		}) || strings.Count(diag, "stratum: environment ") != 4 {
+			t.Fatal(rows, diag)
+		}
+		again, d := invoke(t, 2, "--all", "verify", "--json")
+		if out != again || diag != d {
+			t.Fatal("unstable verification")
+		}
+		for _, machine := range []bool{false, true} {
+			args := []string{"diff", "old", "old", "--fail-on-change"}
+			want := ""
+			if machine {
+				args = append(args, "--json")
+				want = "[]\n"
+			}
+			if got, _ := call(t, 0, args...); got != want {
+				t.Fatal(got)
+			}
+			args[2] = "invalid"
+			call(t, 2, args...)
+			args[2] = "new"
+			got, d := invoke(t, 1, args...)
+			if got == "" || d != "" {
+				t.Fatal(got, d)
+			}
+		}
+	})
 	t.Run("diff", func(t *testing.T) {
 		jsonOut, _ := call(t, 0, "diff", "old", "--json", "new")
 		again, _ := call(t, 0, "--json", "diff", "old", "new")

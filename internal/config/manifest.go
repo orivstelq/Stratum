@@ -244,3 +244,8 @@ func targetPointer(target string) ([]string, error) {
 	}
 	return DecodePointer(target)
 }
+
+// EnvironmentNames returns an independent list in lexical order.
+func (m *Manifest) EnvironmentNames() []string {
+	return slices.Sorted(maps.Keys(m.environments))
+}
