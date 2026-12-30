@@ -1,0 +1,22 @@
+File: config.test
+Type: alloc_space
+Time: 2026-12-29 18:31:45 CST
+Showing nodes accounting for 3205.22MB, 99.10% of 3234.47MB total
+Dropped 67 nodes (cum <= 16.17MB)
+Showing top 15 nodes out of 34
+      flat  flat%   sum%        cum   cum%
+  859.05MB 26.56% 26.56%   859.05MB 26.56%  github.com/orivstelq/stratum/internal/config.override (inline)
+  695.92MB 21.52% 48.07%   907.93MB 28.07%  github.com/orivstelq/stratum/internal/config.(*jsonParser).value
+  483.59MB 14.95% 63.03%   621.42MB 19.21%  github.com/orivstelq/stratum/internal/config.markReferences
+  461.08MB 14.26% 77.28%     1431MB 44.24%  github.com/orivstelq/stratum/internal/config.merge
+  261.89MB  8.10% 85.38%   261.89MB  8.10%  slices.AppendSeq[go.shape.[]go.shape.string,go.shape.string]-range1
+      93MB  2.88% 88.25%   144.01MB  4.45%  encoding/json.(*Decoder).Token
+   91.79MB  2.84% 91.09%    91.79MB  2.84%  io.ReadAll
+   80.43MB  2.49% 93.58%   104.62MB  3.23%  github.com/orivstelq/stratum/internal/config.tomlValue
+      79MB  2.44% 96.02%       79MB  2.44%  github.com/orivstelq/stratum/internal/config.childPath (inline)
+   52.46MB  1.62% 97.64%    60.26MB  1.86%  github.com/pelletier/go-toml/v2.(*decoder).setFusedLeaf
+      47MB  1.45% 99.10%       47MB  1.45%  encoding/json/jsontext.Token.String (inline)
+         0     0% 99.10%  3052.14MB 94.36%  github.com/orivstelq/stratum/internal/config.(*Manifest).Resolve
+         0     0% 99.10%   144.01MB  4.45%  github.com/orivstelq/stratum/internal/config.(*jsonParser).token
+         0     0% 99.10%  3052.14MB 94.36%  github.com/orivstelq/stratum/internal/config.(*resolver).applyFile
+         0     0% 99.10%  3052.14MB 94.36%  github.com/orivstelq/stratum/internal/config.(*resolver).expand

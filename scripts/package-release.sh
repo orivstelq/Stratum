@@ -30,7 +30,8 @@ for target in linux-amd64 darwin-arm64; do
   root=$scratch/$name
   mkdir -p "$root/docs" "$root/examples"
   cp README.md CHANGELOG.md SECURITY.md THIRD_PARTY_NOTICES.md SPEC.md ARCHITECTURE.md "$root/"
-  cp docs/{installation,json-output,m6-audit}.md "$root/docs/"
+  cp docs/{installation,json-output,m6-audit,rc1}.md "$root/docs/"
+  cp -R docs/benchmarks "$root/docs/"
   cp -R licenses "$root/"
   cp -R examples/quickstart "$root/examples/"
   cp LICENSE "$root/"

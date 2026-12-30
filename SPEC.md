@@ -1,6 +1,6 @@
 # Stratum v1 specification
 
-Status: proposed implementation contract; review before coding.
+Manifest version 1. This contract covers the v0.2.0 release candidate.
 
 ## Scope
 
@@ -18,10 +18,12 @@ Process layers in order. Recursively merge maps; replace arrays and same-type sc
 
 - `stratum explain /KEY --env NAME`: typed value, source, override history.
 - `stratum diff A B`: added, removed and changed paths, including types.
-- `stratum verify --env NAME`: resolve and check configured schema.
+- `stratum diff A B --fail-on-change` emits the same comparison and exits 1 for a nonempty result.
+- `stratum verify --env NAME` resolves and checks the configured schema.
+- `stratum verify --all` checks up to 32 declared environments in lexical name order. Reject a larger manifest before starting the checks. Apply all ordinary limits independently per name. Continue after individual errors. The aggregate is failed if any check fails, otherwise incomplete if any check is incomplete, otherwise ok. Failed and incomplete both exit 2. Require exactly one of `--env NAME` and `--all`.
 - `stratum run --env NAME -- COMMAND [ARGS...]`: resolve, validate and execute directly, without a shell.
 
-Use `--manifest PATH` (default `./stratum.toml`). Inspection commands support `--json`. Diagnostics go to stderr. Exit 0 for success (including a nonempty diff), 2 for usage/config/schema errors, 3 for secret failures, 4 for launch errors; run propagates child exit status. See architecture for signal behavior and output contracts.
+Use `--manifest PATH` (default `./stratum.toml`). Inspection commands support `--json`. Diagnostics go to stderr. Exit 0 for success (including a nonempty default diff), 2 for usage/config/schema errors, 3 for secret failures, 4 for launch errors; run propagates child exit status. See architecture for signal behavior and output contracts.
 
 ## Secrets and execution
 

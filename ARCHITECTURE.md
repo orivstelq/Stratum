@@ -1,6 +1,6 @@
 # Architecture RFC 001
 
-Status: proposed implementation contract. SPEC.md controls scope. This file defines details and trade-offs; update both when a contract changes.
+SPEC.md defines scope and public behavior for manifest version 1.
 
 ## Manifest
 
@@ -50,6 +50,14 @@ Output: deterministic sorted terminal paths. Explain returns path, kind, value (
 
 Exports encode strings literally, booleans as `true`/`false`, int64 in base 10 and floats using round-trip decimal formatting; reject null, maps and arrays. Duplicate destinations are manifest errors. Missing allowlisted host variables are omitted. Explicit exports override allowed host variables. Commands containing a slash must be absolute; bare names search only absolute entries in child PATH (reject empty/relative entries). Execute with workspace invocation directory as cwd; no shell or implicit directory change. Forward SIGINT/SIGTERM to child process group, wait/reap, escalate after a documented grace interval; return 128+signal for signaled child. Child stdout/stderr are passthrough and outside redaction guarantee. No claim of isolation from trusted program behavior or escaped process groups.
 
-## Dependencies and milestones
+## Implementation and resource accounting
 
-Use Go stdlib where suitable. Evaluate and pin `github.com/pelletier/go-toml/v2` and `go.yaml.in/yaml/v3` for M1; JSON stdlib plus duplicate/numeric checks, dotenv small documented grammar. JSON Schema library selection in M4. Verify actual parser behavior, licenses, transitive dependencies and supported Go version. Do not use unstable TOML AST merely to promise exact positions. No dependency version or benchmark claim until tested. M1 implements only typed values, individual layer loaders, limits applicable to one input, and fixtures; manifest loading, merge, CLI and secrets execution come later. Secret-reference recognition and sticky taint belong to later resolution/security milestones; keep parsed string values unchanged in M1. CI and integration checks follow the relevant milestone.
+The TOML lexical pass checks depth and numeric underflow. For documents containing only independent top-level assignments, it also records the raw key offset every 128 expressions. Each batch goes through the same stable decoder. A document-wide map rejects repeated decoded names, including equivalent quoted keys. A single dotted key or table header requires whole-document decoding. Key offsets come from the pinned parser, never a line split. TOML and YAML may allocate library structures before normalized node accounting.
+
+Every resolution owns its newly parsed layers. The merge transfers children and appends terminal revisions. It can process siblings in any order because a conflict reports only the incoming file and discards the partial resolution. The earlier reference pass still visits candidate keys in order for deterministic error priority. Empty maps stop being terminals when populated. History projections copy mutable payloads, including arrays of maps. Source path segments are immutable. Traversal sorts escaped segments with a trailing slash on nonterminal maps, then looks up each value. Diff pulls two ordered streams and renders changes incrementally.
+
+`verify --all` loads one manifest and one host snapshot. After the 32-name preflight, it performs ordinary resolutions and offline checks sequentially, retaining only summaries. Every name gets a fresh budget including the manifest, repeated imports, mapped host values and schema. The maximum aggregate accounting is 2 GiB of input, 3.2 million nodes, 4,096 layers and 32,768 environment visits. These are cumulative limits, not a bound on heap size or evaluation time. There is no persistent cache or implicit schema sharing. A changed file can be observed by a later check. Use a stable checkout for repeatable results. See [JSON output](docs/json-output.md).
+
+The schema compiler uses embedded metaschemas and a loader that denies all external retrieval. A policy pass checks reference targets, including embedded resource identifiers. Numeric literals in schemas allow up to 1,024 mantissa digits and exponent magnitude 4,096. Instance int64 values remain exact. Binary64 fractions use round-trip decimal notation. The pinned validator provides no independent work budget.
+
+Child environment construction counts the final sorted entries after overrides, including `=` and terminating NUL, against a separate 64 MiB limit. Operating systems can reject smaller payloads. Launch uses the invocation directory and a new Unix process group. Pending signals are checked between preparation phases. A one-second grace period precedes escalation. Darwin checks group membership on EPERM to distinguish a zombie-only group. See [security boundaries](SECURITY.md) and [dependency notices](THIRD_PARTY_NOTICES.md).

@@ -1,10 +1,12 @@
 # Stratum
 
-Stratum layers local configuration files, explains where each value came from, and compares environments structurally. It can validate the result against a local JSON Schema and run a command with an explicit child environment.
+Why does production start four workers when the base file says two? Stratum replays local configuration layers in a defined order and shows which file won. Compare environments by typed values, check the result against an offline JSON Schema, then run a command with an explicit environment. All four operations use the same Go binary and manifest.
+
+This checkout contains the local **v0.2.0-rc.1** candidate. [Qualification and compatibility](docs/rc1.md)
 
 ## Install
 
-Supported release targets are **Linux amd64** and **macOS arm64**. Build from a checkout with Go 1.27.4 or later:
+Supported release targets are **Linux amd64** and **macOS arm64**. Build from a checkout with Go 1.27.5 or later:
 
 ```sh
 go install ./cmd/stratum
@@ -35,6 +37,8 @@ changed "/service/workers" old int 2 new int 4
 4
 ```
 
+The first history line shows the original value. The second records the override at line 2 of the YAML file. Diff reports this one change regardless of file format or source location. Absolute paths above are abbreviated.
+
 The example manifest imports the base environment, overrides the worker count, validates it, and exports it to the child:
 
 ```toml
@@ -59,17 +63,37 @@ Imports expand depth first in declaration order. Each environment applies its fi
 | `explain /POINTER --env NAME` | A terminal value, its winning source, and ordered revisions. |
 | `diff OLD NEW` | Added, removed, or changed terminal paths in pointer order. An empty text diff is silent. |
 | `verify --env NAME` | Configuration and reference syntax checks, plus schema validation when configured. |
+| `verify --all` | Check all declared environments in name order, up to 32 per manifest. |
+| `diff OLD NEW --fail-on-change` | Emit the ordinary diff and exit 1 for changes. |
 | `run --env NAME -- COMMAND [ARGS...]` | Resolve runtime secrets, validate actual values, and launch the command directly. |
 
 All four commands accept `--manifest PATH`, which defaults to `./stratum.toml`. The three inspection commands accept `--json`. See the [JSON output contract](docs/json-output.md). Diagnostics go to stderr.
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | Successful inspection, including a nonempty diff. |
+| 0 | Successful inspection, including a nonempty default diff. |
+| 1 | Differences found with `diff --fail-on-change`. |
 | 2 | Usage, configuration, or schema error, including incomplete schema validation. |
 | 3 | Runtime secret resolution failed. |
 | 4 | Child launch or supervision failed. |
 | Child status | `run` returns the child's ordinary exit status or 128 plus its terminating signal. |
+
+## CI checks
+
+From `examples/quickstart`, check every environment, then review drift. A CI step can fail on the final command when these environments are expected to match. In the example they deliberately differ.
+
+```console
+$ stratum verify --all
+base ok (schema not_configured)
+production ok (schema validated)
+overall ok
+$ stratum diff base production --fail-on-change
+changed "/service/workers" old int 2 new int 4
+$ echo $?
+1
+```
+
+Use `--json` for automation. Batch verification continues after an individual error. Any failure makes the aggregate `failed`, otherwise an incomplete check makes it `incomplete`. Both exit 2. Each environment gets the normal resolution budget. Use `--env NAME` for larger manifests or to check one environment.
 
 ## Formats and security boundaries
 
@@ -83,4 +107,8 @@ Schemas are local JSON files with in-document references. The compiler uses embe
 
 ## Performance
 
-The M6 Linux amd64 benchmark measured median **86.85 ms** for file-backed resolution of 10 layers with 5,000 shared keys and **32.34 ms** for the in-memory merge. See the [hardware, allocation measurements, and commands](docs/m6-audit.md#benchmark-methodology-and-measurements). The 15 ms target is exploratory.
+On an Apple M2 with Go 1.27.5, the local median for loading and resolving ten JSON layers with 5,000 shared keys fell from **40.38 to 26.67 ms**. Allocated bytes fell from **58.76 to 35.96 MB** per resolution. The comparison used five alternating pairs against v0.1.0, warm filesystem caches and two Go scheduler threads. The 15 ms target remains open. See [workloads, ranges and trade-offs](docs/rc1.md#6-paired-measurements) and [historical Linux measurements](docs/m6-audit.md#benchmark-methodology-and-measurements).
+
+## Development
+
+From a source checkout, run `go test -count=1 ./...` and `go vet ./...`. The [qualification report](docs/rc1.md#repeat-the-local-gates) includes race, coverage, fuzz and dependency checks. To reproduce the comparison, use `scripts/compare.sh` from a checkout with the v0.1.0 tag available.

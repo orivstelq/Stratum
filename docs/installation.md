@@ -4,7 +4,7 @@ Stratum supports Linux amd64 and macOS arm64.
 
 ## Prebuilt binary
 
-Select the archive for the native platform:
+The last published version at qualification was v0.1.0. The local v0.2.0-rc.1 archives use the same layout. Select the archive for the native platform.
 
 - `stratum-v0.1.0-linux-amd64.tar.gz` for Linux on x86-64.
 - `stratum-v0.1.0-darwin-arm64.tar.gz` for macOS on Apple silicon.
@@ -17,7 +17,8 @@ From the download directory, set `target` to the appropriate value and run:
 (
   set -e
   target=linux-amd64               # Use darwin-arm64 on Apple silicon.
-  name="stratum-v0.1.0-$target"
+  version=v0.1.0                   # Use v0.2.0-rc.1 for the local candidate.
+  name="stratum-$version-$target"
   archive="$name.tar.gz"
   awk -v file="$archive" '$2 == file { print; n++ } END { if (n != 1) exit 1 }' \
     SHA256SUMS > "$archive.sha256"
@@ -36,11 +37,13 @@ From the download directory, set `target` to the appropriate value and run:
 
 Use a new download directory to avoid overwriting an earlier extraction. Add `$HOME/.local/bin` to `PATH` if needed. Checksums detect corruption and rely on obtaining `SHA256SUMS` from the trusted release. The archive also includes the quickstart and third-party notices.
 
+For an upgrade, preserve the previous executable or verified bundle first. Test the new executable in the extracted directory with `--version` and `--manifest "$name/examples/quickstart/stratum.toml" verify --all` before replacing the installed copy. Restore the earlier executable to roll back. Existing v1 manifests need no migration. The two new switches require the candidate or a later supporting release.
+
 To uninstall, remove the binary from the location you chose. The example command is `rm "$HOME/.local/bin/stratum"`. Remove the extracted bundle separately if desired. Your manifests and layer files are independent of the installation.
 
 ## Go source installation
 
-Use Go 1.27.4 or later. From a checkout of the desired revision:
+Use Go 1.27.5 or later. From a checkout of the desired revision:
 
 ```sh
 go install -trimpath ./cmd/stratum
@@ -58,13 +61,13 @@ go install github.com/orivstelq/stratum/cmd/stratum@v0.1.0
 
 ## Release preparation
 
-On Linux with GNU tar and gzip, the pinned Go toolchain, and a clean release checkout:
+On macOS or Linux with Go 1.27.5, Bash, tar, gzip and a clean candidate checkout, use a fresh output directory.
 
 ```sh
-scripts/package-release.sh v0.1.0 "$(git rev-parse HEAD)" dist
-scripts/smoke-release.sh v0.1.0 "$(git rev-parse HEAD)" dist
+scripts/package-release.sh v0.2.0-rc.1 "$(git rev-parse HEAD)" dist
+scripts/smoke-release.sh v0.2.0-rc.1 "$(git rev-parse HEAD)" dist
 ```
 
 The packaging script requires an empty output directory. It builds both targets with CGO disabled and trimmed paths, normalizes archive metadata, checks the gzip stream, verifies extracted contents, and writes and checks `SHA256SUMS`. Rebuilding with the same inputs and tools produces the same archive bytes. The smoke script exercises the binary matching the native platform.
 
-The tag-only publication workflow reruns native verification and checks each archived binary on its matching OS before publishing. Both archives must include the approved [project license](../LICENSE) before publication.
+Only stable version tags can publish. The tag-only publication workflow reruns native verification and checks each archived binary on its matching OS before publishing. Both archives must include the approved [project license](../LICENSE) before publication.

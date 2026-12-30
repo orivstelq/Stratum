@@ -1,6 +1,6 @@
 # JSON output contract
 
-`explain`, `diff`, and `verify` write one JSON document followed by a newline on successful `--json` invocations. Diagnostics stay on stderr. Ordinary errors leave stdout empty. Incomplete schema validation is the documented exception.
+`explain`, `diff`, and `verify` write one JSON document followed by a newline on successful `--json` invocations. Diagnostics stay on stderr. Ordinary errors leave stdout empty. Exceptions include incomplete schema validation and the opt-in results below.
 
 ## Typed values
 
@@ -35,3 +35,15 @@ The top-level array is sorted by terminal pointer. Each entry has `path` and `ch
 | `{"status":"incomplete","schema":"incomplete"}` | 2 | A schema compiled and a winning secret reference remains unresolved. stderr also carries a diagnostic. |
 
 `run` emits the child's streams and has no `--json` mode.
+
+## CI status and batch verification
+
+`diff --fail-on-change --json` writes the ordinary array. A complete nonempty array exits 1. An empty array exits 0. Configuration and output errors exit 2. Discard partial output on write failure.
+
+`verify --all --json` writes one object with `status` and an `environments` array sorted by name. Each item carries `environment` plus the ordinary verification fields. A resolution error uses `failed/not_checked`. A schema loading, compilation or validation error uses `failed/failed`. Unresolved references with a compiled schema use `incomplete/incomplete`, even when the host variable is present. Without a schema, valid references still allow `ok/not_configured`. Failure takes precedence over incomplete, which takes precedence over ok. Only ok exits 0. Both other aggregates exit 2 and preserve the report. Per-environment diagnostics appear on stderr in name order.
+
+```json
+{"status":"ok","environments":[{"environment":"base","status":"ok","schema":"not_configured"},{"environment":"production","status":"ok","schema":"validated"}]}
+```
+
+Invalid arguments, a manifest load failure or more than 32 environments produce exit 2 and no report. This limit applies only to `--all`. Single-environment output remains unchanged.
