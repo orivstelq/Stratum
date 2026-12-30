@@ -128,7 +128,7 @@ func (r *resolver) applyFile(file string) error {
 	}
 	r.bytes += len(data)
 	r.nodes += nodes
-	if err := markReferences(&v, false); err != nil {
+	if err := markReferences(v, false); err != nil {
 		return fileError("scan layer", file, err)
 	}
 	if r.root.Source.Kind == 0 {
@@ -138,32 +138,43 @@ func (r *resolver) applyFile(file string) error {
 	return merge(&r.root, v)
 }
 
-func markReferences(v *Value, inArray bool) error {
+// Only direct string children need a write back. Containers already own
+// their maps and slices. Sort candidates to preserve the first reported error.
+func markReferences(v Value, inArray bool) error {
 	switch v.Kind {
 	case Map:
-		for _, key := range slices.Sorted(maps.Keys(v.Map)) {
+		var keys []string
+		for key, child := range v.Map {
+			if child.Kind == Map || child.Kind == Array || child.Kind == String && strings.HasPrefix(child.String, "secret://") {
+				keys = append(keys, key)
+			}
+		}
+		slices.Sort(keys)
+		for _, key := range keys {
 			child := v.Map[key]
-			if err := markReferences(&child, inArray); err != nil {
+			if child.Kind == String {
+				if inArray {
+					return errArrayReference
+				}
+				name, ok := strings.CutPrefix(child.String, "secret://env/")
+				if !ok || !envName.MatchString(name) {
+					return errReference
+				}
+				child.Reference, child.Sensitive = name, true
+				v.Map[key] = child
+			} else if err := markReferences(child, inArray); err != nil {
 				return err
 			}
-			v.Map[key] = child
 		}
 	case Array:
-		for i := range v.Array {
-			if err := markReferences(&v.Array[i], true); err != nil {
+		for _, item := range v.Array {
+			if err := markReferences(item, true); err != nil {
 				return err
 			}
 		}
 	case String:
-		if strings.HasPrefix(v.String, "secret://") {
-			if inArray {
-				return errArrayReference
-			}
-			name, ok := strings.CutPrefix(v.String, "secret://env/")
-			if !ok || !envName.MatchString(name) {
-				return errReference
-			}
-			v.Reference, v.Sensitive = name, true
+		if inArray && strings.HasPrefix(v.String, "secret://") {
+			return errArrayReference
 		}
 	}
 	return nil
@@ -190,15 +201,20 @@ func merge(current *Value, incoming Value) error {
 		*current = incoming
 		return nil
 	}
-	for _, key := range slices.Sorted(maps.Keys(incoming.Map)) {
-		child := incoming.Map[key]
-		if previous, ok := current.Map[key]; ok {
+	return mergeMaps(current.Map, incoming.Map)
+}
+
+// Siblings are independent and the only possible error names the incoming
+// file, shared by the whole layer. Resolve discards partial results.
+func mergeMaps(current, incoming map[string]Value) error {
+	for key, child := range incoming {
+		if previous, ok := current[key]; ok {
 			if err := merge(&previous, child); err != nil {
 				return err
 			}
 			child = previous
 		}
-		current.Map[key] = child
+		current[key] = child
 	}
 	return nil
 }

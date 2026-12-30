@@ -46,6 +46,9 @@ func EscapePointerSegment(key string) string {
 }
 
 func (s Source) Pointer() string {
+	if s.path != nil && s.path.parent == nil {
+		return "/" + EscapePointerSegment(s.path.key)
+	}
 	var parts [MaxDepth]string
 	i := len(parts)
 	for p := s.path; p != nil; p = p.parent {
@@ -92,8 +95,7 @@ func (v Value) WalkTerminalsUntil(visit func(Value) bool) bool {
 		return visit(v)
 	}
 	type child struct {
-		order string
-		value Value
+		order, key string
 	}
 	children := make([]child, 0, len(v.Map))
 	for key, value := range v.Map {
@@ -101,13 +103,13 @@ func (v Value) WalkTerminalsUntil(visit func(Value) bool) bool {
 		if value.Kind == Map && len(value.Map) != 0 {
 			order += "/"
 		}
-		children = append(children, child{order, value})
+		children = append(children, child{order, key})
 	}
 	slices.SortFunc(children, func(a, b child) int {
 		return strings.Compare(a.order, b.order)
 	})
 	for _, child := range children {
-		if !child.value.WalkTerminalsUntil(visit) {
+		if !v.Map[child.key].WalkTerminalsUntil(visit) {
 			return false
 		}
 	}
@@ -125,10 +127,32 @@ func (v Value) History() []Value {
 	history := make([]Value, len(v.previous)+1)
 	copy(history, v.previous)
 	history[len(history)-1] = winner
-	if v.Sensitive {
-		for i := range history {
+	for i := range history {
+		if history[i].Kind == Map || history[i].Kind == Array {
+			history[i] = clonePayload(history[i])
+		}
+		if v.Sensitive {
 			history[i].Sensitive = true
 		}
 	}
 	return history
+}
+
+// A returned revision must not let a caller mutate an atomic array or an
+// empty map in the resolution. Source paths are immutable.
+func clonePayload(v Value) Value {
+	if v.Map != nil {
+		children := make(map[string]Value, len(v.Map))
+		for k, child := range v.Map {
+			children[k] = clonePayload(child)
+		}
+		v.Map = children
+	}
+	if v.Array != nil {
+		v.Array = slices.Clone(v.Array)
+		for i := range v.Array {
+			v.Array[i] = clonePayload(v.Array[i])
+		}
+	}
+	return v
 }
