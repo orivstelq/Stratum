@@ -2,7 +2,9 @@
 
 Why does production start four workers when the base file says two? Stratum replays local configuration layers in a defined order and shows which file won. Compare environments by typed values, check the result against an offline JSON Schema, then run a command with an explicit environment. All four operations use the same Go binary and manifest.
 
-This checkout contains the local **v0.2.0-rc.1** candidate. [Qualification and compatibility](docs/rc1.md)
+**[Download v0.2.0](https://github.com/orivstelq/Stratum/releases/tag/v0.2.0)** · [Installation and checksums](docs/installation.md) · [Release verification](docs/release.md)
+
+Stratum is in maintenance mode. The focus is compatibility, correctness and dependency maintenance.
 
 ## Install
 

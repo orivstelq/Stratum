@@ -1,12 +1,12 @@
 # Changelog
 
-## v0.2.0-rc.1 (local candidate)
+## v0.2.0
 
-- Check up to 32 environments with `verify --all` and opt into exit 1 on structural drift with `diff --fail-on-change`.
-- Reduce resolution and diff allocations. Batch independent TOML assignments while retaining duplicate and numeric checks.
-- Isolate nested arrays and maps in returned history entries.
-- Build normalized archives on macOS and Linux with Go 1.27.5. Keep prerelease tags out of automatic publication.
-- Retain manifest version 1, all existing inspection formats and default exit statuses. See the [qualification report](docs/rc1.md).
+- Run `stratum verify --all` to check up to 32 environments in name order. Failed and incomplete checks exit 2. Verification leaves secret references unresolved.
+- Use `stratum diff base production --fail-on-change` for exit 1 on drift. Default output and exit codes are unchanged.
+- Preserve manifest version 1 and existing inspection JSON. Returned history entries now own their nested arrays and maps.
+- Reduce median resolution latency 34.0% and allocated bytes 38.8% on the [five-pair Apple M2 workload](https://github.com/orivstelq/Stratum/blob/v0.2.0/docs/rc1.md#6-paired-measurements). The 15 ms target remains open.
+- Package with Go 1.27.5 for macOS arm64 and Linux amd64. See [installation and upgrade instructions](https://github.com/orivstelq/Stratum/blob/v0.2.0/docs/installation.md) and [release verification](https://github.com/orivstelq/Stratum/blob/v0.2.0/docs/release.md).
 
 ## v0.1.0
 

@@ -24,6 +24,13 @@ scratch=$(mktemp -d "${TMPDIR:-/tmp}/stratum-release.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 tar -xzf "$name.tar.gz" -C "$scratch"
 root=$scratch/$name
+test -x "$root/stratum"
+description=$(file -b "$root/stratum")
+printf '%s\n' "$description"
+case "$target" in
+  linux-amd64) [[ $description == *"ELF 64-bit"*x86-64* ]] ;;
+  darwin-arm64) [[ $description == *Mach-O*arm64* ]] ;;
+esac
 mkdir "$scratch/bin"
 install -m 0755 "$root/stratum" "$scratch/bin/stratum"
 bin=$scratch/bin/stratum

@@ -4,12 +4,10 @@ Stratum supports Linux amd64 and macOS arm64.
 
 ## Prebuilt binary
 
-The last published version at qualification was v0.1.0. The local v0.2.0-rc.1 archives use the same layout. Select the archive for the native platform.
+Download the archive for your platform and [SHA256SUMS](https://github.com/orivstelq/Stratum/releases/download/v0.2.0/SHA256SUMS) from the [v0.2.0 release](https://github.com/orivstelq/Stratum/releases/tag/v0.2.0).
 
-- `stratum-v0.1.0-linux-amd64.tar.gz` for Linux on x86-64.
-- `stratum-v0.1.0-darwin-arm64.tar.gz` for macOS on Apple silicon.
-
-When installing from a tagged release, download the selected archive and `SHA256SUMS` from that release. [GitHub releases](https://github.com/orivstelq/stratum/releases)
+- [Linux x86-64](https://github.com/orivstelq/Stratum/releases/download/v0.2.0/stratum-v0.2.0-linux-amd64.tar.gz)
+- [macOS Apple silicon](https://github.com/orivstelq/Stratum/releases/download/v0.2.0/stratum-v0.2.0-darwin-arm64.tar.gz)
 
 From the download directory, set `target` to the appropriate value and run:
 
@@ -17,7 +15,7 @@ From the download directory, set `target` to the appropriate value and run:
 (
   set -e
   target=linux-amd64               # Use darwin-arm64 on Apple silicon.
-  version=v0.1.0                   # Use v0.2.0-rc.1 for the local candidate.
+  version=v0.2.0
   name="stratum-$version-$target"
   archive="$name.tar.gz"
   awk -v file="$archive" '$2 == file { print; n++ } END { if (n != 1) exit 1 }' \
@@ -37,7 +35,7 @@ From the download directory, set `target` to the appropriate value and run:
 
 Use a new download directory to avoid overwriting an earlier extraction. Add `$HOME/.local/bin` to `PATH` if needed. Checksums detect corruption and rely on obtaining `SHA256SUMS` from the trusted release. The archive also includes the quickstart and third-party notices.
 
-For an upgrade, preserve the previous executable or verified bundle first. Test the new executable in the extracted directory with `--version` and `--manifest "$name/examples/quickstart/stratum.toml" verify --all` before replacing the installed copy. Restore the earlier executable to roll back. Existing v1 manifests need no migration. The two new switches require the candidate or a later supporting release.
+For an upgrade, preserve the previous executable or verified bundle first. Test the new executable in the extracted directory with `--version` and `--manifest "$name/examples/quickstart/stratum.toml" verify --all` before replacing the installed copy. Restore the earlier executable to roll back. Existing v1 manifests need no migration. The two new switches require v0.2.0 or later.
 
 To uninstall, remove the binary from the location you chose. The example command is `rm "$HOME/.local/bin/stratum"`. Remove the extracted bundle separately if desired. Your manifests and layer files are independent of the installation.
 
@@ -54,18 +52,18 @@ The binary is written to `GOBIN` if configured, or the first Go workspace entry'
 Given an existing tag, use the module path and version:
 
 ```sh
-go install github.com/orivstelq/stratum/cmd/stratum@v0.1.0
+go install github.com/orivstelq/stratum/cmd/stratum@v0.2.0
 ```
 
 `--version` prints the build version and commit when available. Source builds can show `devel`, a `-dirty` commit suffix, or `unknown` when the build has no commit metadata.
 
 ## Release preparation
 
-On macOS or Linux with Go 1.27.5, Bash, tar, gzip and a clean candidate checkout, use a fresh output directory.
+On macOS or Linux with Go 1.27.5, Bash, tar, gzip and a clean checkout of the release tag, use a fresh output directory.
 
 ```sh
-scripts/package-release.sh v0.2.0-rc.1 "$(git rev-parse HEAD)" dist
-scripts/smoke-release.sh v0.2.0-rc.1 "$(git rev-parse HEAD)" dist
+scripts/package-release.sh v0.2.0 "$(git rev-parse HEAD)" dist
+scripts/smoke-release.sh v0.2.0 "$(git rev-parse HEAD)" dist
 ```
 
 The packaging script requires an empty output directory. It builds both targets with CGO disabled and trimmed paths, normalizes archive metadata, checks the gzip stream, verifies extracted contents, and writes and checks `SHA256SUMS`. Rebuilding with the same inputs and tools produces the same archive bytes. The smoke script exercises the binary matching the native platform.

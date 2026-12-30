@@ -1,6 +1,6 @@
 # Stratum v1 specification
 
-Manifest version 1. This contract covers the v0.2.0 release candidate.
+Manifest version 1. This contract covers the v0.2.0 release.
 
 ## Scope
 
