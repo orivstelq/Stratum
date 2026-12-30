@@ -4,7 +4,7 @@ The release binary includes the Go runtime and standard library and uses the fol
 
 | Component | Version | License files |
 | --- | --- | --- |
-| Go runtime and standard library | Go 1.27.4 | [BSD-3-Clause](licenses/go-LICENSE), [PATENTS](licenses/go-PATENTS) |
+| Go runtime and standard library | Go 1.27.5 | [BSD-3-Clause](licenses/go-LICENSE), [PATENTS](licenses/go-PATENTS) |
 | `github.com/pelletier/go-toml/v2` | v2.4.3 | [MIT](licenses/go-toml-LICENSE) |
 | `github.com/santhosh-tekuri/jsonschema/v6` | v6.0.3 | [Apache-2.0](licenses/jsonschema-LICENSE) |
 | `go.yaml.in/yaml/v3` | v3.0.6 | [MIT and Apache-2.0](licenses/go-yaml-LICENSE), [NOTICE](licenses/go-yaml-NOTICE) |

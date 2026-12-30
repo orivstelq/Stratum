@@ -40,6 +40,13 @@ printf '%s\n' "$change"
 verification=$("$bin" verify --env production --json)
 printf '%s\n' "$verification"
 [[ $verification == '{"status":"ok","schema":"validated"}' ]]
+all=$("$bin" verify --all --json)
+printf '%s\n' "$all"
+[[ $all == '{"status":"ok","environments":[{"environment":"base","status":"ok","schema":"not_configured"},{"environment":"production","status":"ok","schema":"validated"}]}' ]]
+status=0
+ci_change=$("$bin" diff base production --fail-on-change) || status=$?
+[[ $status == 1 && $ci_change == "$change" ]]
+"$bin" diff base base --fail-on-change
 child=$("$bin" run --env production -- /usr/bin/printenv SERVICE_WORKERS)
 printf '%s\n' "$child"
 [[ $child == 4 ]]
