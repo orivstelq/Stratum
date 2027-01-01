@@ -1,12 +1,14 @@
 # Changelog
 
-The v0.3.0 notes below are prepared for a local candidate. The latest published release remains v0.2.0.
-
 ## v0.3.0
+
+**Trusted inputs only.** Use reviewed local snapshots and a separately trusted policy. Do not use Gate to approve external submissions or untrusted fork changes. Independent approval and protected enforcement remain outstanding for that use case.
 
 - Add the optional `stratum-gate` companion for typed configuration review using a trusted policy and independent manifest snapshots.
 - Supervise each review in a bounded worker process, with schema prerequisites, sensitive-change denials and value-free versioned decisions.
-- Include the Gate binary, review summary renderer, examples and contract in the candidate archives. Add strict archive preflight, supervised protocol validation and a static recorded-output demonstration.
+- Include the Gate binary, review summary renderer, examples and contract in both platform archives. Add strict archive preflight, supervised protocol validation and a static recorded-output demonstration.
+
+Manifest v1 needs no migration. Verify the downloaded archive against SHA256SUMS. See [installation and rollback](https://github.com/orivstelq/Stratum/blob/v0.3.0/docs/installation.md) and [Gate examples](https://github.com/orivstelq/Stratum/tree/v0.3.0/examples/gate).
 
 ## v0.2.0
 

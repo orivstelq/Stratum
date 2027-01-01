@@ -2,9 +2,9 @@
 
 Why does production start four workers when the base file says two? Stratum replays local configuration layers in a defined order and shows which file won. Compare environments by typed values, check the result against an offline JSON Schema, then run a command with an explicit environment. All four operations use the same Go binary and manifest.
 
-**[Download v0.2.0](https://github.com/orivstelq/Stratum/releases/tag/v0.2.0)** · [Installation and checksums](docs/installation.md) · [Release verification](docs/release.md)
+**[Download v0.3.0](https://github.com/orivstelq/Stratum/releases/tag/v0.3.0)** · [Installation and checksums](docs/installation.md) · [Release verification](docs/release.md)
 
-Stratum is in maintenance mode. The focus is compatibility, correctness and dependency maintenance.
+**Trusted inputs only.** Use configurations, schemas and policies you have reviewed. Gate does not provide independent enforcement for external submissions. See [security boundaries](SECURITY.md).
 
 ## Install
 
@@ -117,8 +117,8 @@ From a source checkout, run `go test -count=1 ./...` and `go vet ./...`. The [qu
 
 ## Optional typed change review
 
-The separate local `stratum-gate` companion evaluates effective configuration changes between two manifests or environments using an explicit trusted TOML policy. It verifies both configurations, denies sensitive changes, and reports value-free typed decisions. See the [Gate v1 contract](docs/gate-contract.md) for the local build, runnable examples, exit statuses and limitations. Phase 1 is a development candidate.
+The separate local `stratum-gate` companion evaluates effective configuration changes between two manifests or environments using an explicit trusted TOML policy. It verifies both configurations, denies sensitive changes, and reports value-free typed decisions. See the [Gate v1 contract](docs/gate-contract.md) for the local build, runnable examples, exit statuses and limitations.
 
-Phase 2 adds a supervised worker deadline, optional Markdown review summary and candidate packaging. See the [adoption guide](docs/gate-adoption.md) and [Phase 2 candidate record](docs/gate-phase-2.md) for qualification and trust boundaries.
+The companion runs reviews in a supervised worker with a deadline. Use `gate-summary` to convert a completed JSON decision into a Markdown summary. The [adoption guide](docs/gate-adoption.md) covers setup, exit codes and troubleshooting.
 
-The local [recorded interactive demonstration](site/index.html) lets reviewers switch between real synthetic allowed, denied, sensitive, schema-error and unchanged cases, including exact JSON and Markdown. [Phase 3 qualification](docs/gate-phase-3.md) records the candidate evidence and remaining release gates. The latest published release remains v0.2.0.
+Explore five [recorded examples online](https://orivstelq.github.io/Stratum/) or use a source checkout. Open `site/index.html` in a browser and compare the JSON, Markdown and reasons for allowed, denied, sensitive, invalid and unchanged configurations. See [release scope](docs/release.md) for supported use and the [Phase 3 record](docs/gate-phase-3.md) for historical measurements.

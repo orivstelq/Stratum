@@ -12,8 +12,8 @@ Inspection redacts values at paths tainted by recognized file-layer secret refer
 
 Process groups support signal forwarding and escalation. They do not confine descendants that leave the group. Terminal descriptors pass through without foreground job control. See the [audit and verification record](docs/m6-audit.md).
 
-## Gate candidate boundary
+## Gate v0.3.0 boundary
 
 The optional Gate companion accepts trusted local snapshots and a separately trusted policy. It never resolves secret references or runs configured commands. The supervised worker uses a deadline, bounded protocol and value-free report, but a Go soft memory target and separate worktrees do not establish hard resource limits or input-origin confinement. Do not use the trusted-fixture example with arbitrary fork or externally supplied configuration. Independent filesystem, network, CPU, memory and authority qualification is required first. See [Gate adoption](docs/gate-adoption.md).
 
-The corrective candidate also prepares a confined synthetic evaluation path. Role-bound descriptor opens and vetted immutable staging address input-origin selection, while separate Linux host controls cover operating-system containment. That path requires qualified staging, runtime and independent authority evidence on the exact revision. The local trusted-fixture boundary remains in force during corrective qualification.
+The qualification suite includes a confined synthetic evaluation path. Role-bound descriptor opens and vetted immutable staging address input-origin selection, while separate Linux host controls cover operating-system containment. That path requires qualified staging, runtime and independent authority evidence on the exact revision. The local trusted-fixture boundary remains in force for v0.3.0.
