@@ -4,6 +4,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -86,6 +87,26 @@ func TestMemoryKillCounter(t *testing.T) {
 	for _, events := range []string{"unavailable", "oom 2", "oom_kill invalid"} {
 		if _, err := memoryKills(events); err == nil {
 			t.Fatalf("accepted invalid event counters %q", events)
+		}
+	}
+}
+
+func TestDistinctRoleMountInventory(t *testing.T) {
+	valid := "0 0 1:0 / / ro,relatime - overlay overlay rw\n" +
+		"1 0 1:1 / /base ro,relatime - ext4 /dev/root rw\n" +
+		"2 0 1:1 / /candidate ro,relatime - ext4 /dev/root rw\n" +
+		"3 0 1:1 / /trusted ro,relatime - ext4 /dev/root rw"
+	if err := checkRoleMounts(valid); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		strings.Replace(valid, "/base ro,", "/base rw,", 1),
+		strings.Replace(valid, "/ / ro,", "/ / rw,", 1),
+		valid + "\n4 1 1:2 / /base/nested ro,relatime - ext4 /dev/root rw",
+		strings.Replace(valid, "/trusted ro,", "/other ro,", 1),
+	} {
+		if err := checkRoleMounts(bad); err == nil {
+			t.Fatal("invalid role mount inventory accepted")
 		}
 	}
 }

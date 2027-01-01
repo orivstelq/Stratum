@@ -33,6 +33,7 @@ for target_archive in "$expected_linux" "$expected_mac"; do
 done
 gzip -t "$name.tar.gz"
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/stratum release.XXXXXX")
+scratch=$(cd "$scratch" && pwd -P)
 trap 'rm -rf "$scratch"' EXIT
 tar -xzf "$name.tar.gz" -C "$scratch"
 root=$scratch/$name
@@ -97,6 +98,25 @@ env -i "$gate_bin" --timeout 1ms --base-manifest "$examples/base/stratum.toml" -
 [[ $result == 2 && ! -s "$scratch/invalid.out" && -s "$scratch/invalid.err" ]]
 env -i PATH=/usr/bin:/bin bash "$root/scripts/gate-review.sh" "$gate_bin" "$summary_bin" "$examples/base/stratum.toml" production "$examples/base/stratum.toml" production "$examples/trusted/review.toml" "$scratch/review-same"
 cmp "$goldens/same.json" "$scratch/review-same/decision.json"
+# Exercise the shipped internal confined worker and wrapper on separate,
+# maintainer-controlled local fixture roots. Linux host isolation is a distinct
+# qualification; this native smoke validates the actual packed programs.
+confined=$scratch/confined
+mkdir -p "$confined"/{base,candidate,trusted}
+cp "$examples/base/service.toml" "$confined/base/service.toml"
+cp "$examples/candidate/allowed.toml" "$confined/candidate/service.toml"
+for role in base candidate; do
+  cp "$examples/$role/schema.json" "$confined/$role/schema.json"
+  printf 'version=1\n[environments.production]\nlayers=["service.toml"]\nschema="schema.json"\n' > "$confined/$role/stratum.toml"
+done
+cp "$examples/trusted/review.toml" "$confined/trusted/review.toml"
+env -i PATH=/usr/bin:/bin bash "$root/scripts/gate-review.sh" --confined "$confined/base" "$confined/candidate" "$confined/trusted" "$gate_bin" "$summary_bin" stratum.toml production stratum.toml production review.toml "$scratch/review-confined"
+cmp "$goldens/allowed.json" "$scratch/review-confined/decision.json"
+test ! -s "$scratch/review-confined/diagnostic.txt"
+printf 'version=1\n[environments.production]\nlayers=["../base/service.toml"]\nschema="schema.json"\n' > "$confined/candidate/refused.toml"
+result=0
+env -i PATH=/usr/bin:/bin bash "$root/scripts/gate-review.sh" --confined "$confined/base" "$confined/candidate" "$confined/trusted" "$gate_bin" "$summary_bin" stratum.toml production refused.toml production review.toml "$scratch/review-confined-refused" || result=$?
+[[ $result == 2 && ! -s "$scratch/review-confined-refused/decision.json" && -s "$scratch/review-confined-refused/diagnostic.txt" && -s "$scratch/review-confined-refused/review.md" ]]
 for executable in stratum stratum-gate gate-summary; do
   rm "$scratch/bin/$executable"
   test ! -e "$scratch/bin/$executable"

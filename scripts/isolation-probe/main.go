@@ -79,7 +79,7 @@ func checkStage(root string) error {
 	return nil
 }
 
-func inspect(outside string) error {
+func inspect(outside string, confined bool) error {
 	cgroup := "/sys/fs/cgroup/"
 	if os.Getuid() != 65532 || os.Getgid() != 65532 {
 		return errors.New("unexpected sandbox identity")
@@ -140,10 +140,24 @@ func inspect(outside string) error {
 	if len(names) != 1 || names[0] != "lo" {
 		return errors.New("unexpected network interface")
 	}
-	if _, err := os.ReadFile("/inputs/base/service.toml"); err != nil {
-		return errors.New("intended read failed")
+	reads := []string{"/inputs/base/service.toml"}
+	writes := []string{"/inputs/base/write-probe", "/write-probe", "/tmp/write-probe", "/var/tmp/write-probe", "/run/write-probe", "/dev/shm/write-probe"}
+	if confined {
+		reads = []string{"/base/stratum.toml", "/candidate/stratum.toml", "/trusted/review.toml"}
+		writes = append(writes, "/base/write-probe", "/candidate/write-probe", "/trusted/write-probe")
+		if !strings.HasPrefix(observations["routes"], "Iface") || strings.Contains(observations["routes"], "\n") {
+			return errors.New("unexpected routes in confined runtime")
+		}
+		if err := checkRoleMounts(observations["mounts"]); err != nil {
+			return err
+		}
 	}
-	for _, path := range []string{"/inputs/base/write-probe", "/write-probe", "/tmp/write-probe", "/var/tmp/write-probe", "/run/write-probe", "/dev/shm/write-probe"} {
+	for _, path := range reads {
+		if _, err := os.ReadFile(path); err != nil {
+			return errors.New("intended read failed")
+		}
+	}
+	for _, path := range writes {
 		if err := os.WriteFile(path, []byte("synthetic"), 0600); err == nil {
 			return errors.New("unexpected writable path")
 		}
@@ -153,6 +167,44 @@ func inspect(outside string) error {
 	}
 	return nil
 }
+
+// Separate role bind mounts must be read-only, and none may contain a
+// nested mount. The staged inventory is verified by the trusted host tool.
+func checkRoleMounts(mounts string) error {
+	roles := map[string]bool{"/base": false, "/candidate": false, "/trusted": false}
+	readonlyRoot := false
+	for _, line := range strings.Split(mounts, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 6 {
+			return errors.New("invalid mount inventory")
+		}
+		if fields[4] == "/" {
+			readonlyRoot = fields[5] == "ro" || strings.HasPrefix(fields[5], "ro,")
+		}
+		for role, seen := range roles {
+			if strings.HasPrefix(fields[4], role+"/") {
+				return errors.New("unexpected nested role mount")
+			}
+			if fields[4] != role {
+				continue
+			}
+			if seen || !(fields[5] == "ro" || strings.HasPrefix(fields[5], "ro,")) {
+				return errors.New("missing distinct read-only role mount")
+			}
+			roles[role] = true
+		}
+	}
+	if !readonlyRoot {
+		return errors.New("root mount is not read-only")
+	}
+	for _, seen := range roles {
+		if !seen {
+			return errors.New("missing role mount")
+		}
+	}
+	return nil
+}
+
 func throttle() error {
 	stat := func() int64 {
 		for _, line := range strings.Split(read("/sys/fs/cgroup/cpu.stat"), "\n") {
@@ -281,11 +333,17 @@ func main() {
 		err = errors.New("probe mode required")
 	} else {
 		switch os.Args[1] {
-		case "inspect":
+		case "inspect", "inspect-confined":
 			if len(os.Args) != 3 {
 				err = errors.New("outside marker locator required")
 			} else {
-				err = inspect(os.Args[2])
+				err = inspect(os.Args[2], os.Args[1] == "inspect-confined")
+			}
+		case "watch-opens":
+			if len(os.Args) != 4 {
+				err = errors.New("observer root and ready file required")
+			} else {
+				err = watchOpens(os.Args[2], os.Args[3])
 			}
 		case "wait":
 			time.Sleep(3 * time.Second)

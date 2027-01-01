@@ -75,7 +75,8 @@ Only stable version tags can publish. The tag-only publication workflow reruns n
 The candidate archives include `stratum`, `stratum-gate`, `gate-summary`, the Gate examples, contract and notices. Keep the same installation directory for `stratum` and install the other executables alongside it only when desired. Published v0.2.0 archives contain the original CLI only. Use a fresh output directory and the documented `VERSION COMMIT OUTPUT` packaging invocation; for a dirty local development candidate supply the real revision with `-dirty` and a candidate version such as `v0.3.0-rc.1`.
 
 ```sh
-GOTOOLCHAIN=local GOTELEMETRY=off GOBIN="$PWD/bin" go install -trimpath ./cmd/stratum ./cmd/stratum-gate ./scripts/gate-summary
+GOTOOLCHAIN=local GOTELEMETRY=off GOBIN="$PWD/bin" go install -trimpath ./cmd/stratum ./scripts/gate-summary
+GOTOOLCHAIN=local GOTELEMETRY=off GOBIN="$PWD/bin" go install -tags=stratum_confined -trimpath ./cmd/stratum-gate
 bin/stratum --version
 bin/stratum-gate --version
 ```

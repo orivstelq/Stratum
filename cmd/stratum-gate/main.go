@@ -137,7 +137,13 @@ func write(ctx context.Context, stdout, stderr io.Writer, data []byte, status in
 func run(args []string, stdout, stderr io.Writer) int {
 	return runContext(context.Background(), args, stdout, stderr)
 }
+
+const confinedMode = "--internal-confined-review-v1"
+
 func runContext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == confinedMode {
+		return runConfinedContext(ctx, args[1:], stdout, stderr)
+	}
 	if len(args) == 1 {
 		switch args[0] {
 		case "--help", "-h":
@@ -150,7 +156,28 @@ func runContext(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	if err != nil {
 		return fail(stderr, err.Error())
 	}
-	r := request{Version: protocolVersion, Base: opts.base, Candidate: opts.candidate, Policy: opts.policy, Host: opts.host}
+	return runReview(ctx, opts, nil, stdout, stderr)
+}
+
+// Internal trusted launcher interface. Fixed root arguments are distinct
+// from the legacy public CLI and cannot be inferred from manifest contents.
+func runConfinedContext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) < 6 || args[0] != "--base-root" || args[2] != "--candidate-root" || args[4] != "--trusted-root" {
+		return fail(stderr, "confined input unavailable")
+	}
+	roots := gate.ConfinedRoots{Base: args[1], Candidate: args[3], Trusted: args[5]}
+	if !roots.Valid() {
+		return fail(stderr, "confined input unavailable")
+	}
+	opts, err := parseArgs(args[6:])
+	if err != nil {
+		return fail(stderr, err.Error())
+	}
+	return runReview(ctx, opts, &roots, stdout, stderr)
+}
+
+func runReview(ctx context.Context, opts options, roots *gate.ConfinedRoots, stdout, stderr io.Writer) int {
+	r := request{Version: protocolVersion, Base: opts.base, Candidate: opts.candidate, Policy: opts.policy, Host: opts.host, Roots: roots}
 	result, err := runWorker(ctx, opts.timeout, r)
 	if err != nil {
 		return fail(stderr, err.Error())

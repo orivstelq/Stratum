@@ -51,7 +51,7 @@ for target in linux-amd64 darwin-arm64; do
     -ldflags "-s -w -buildid= -X main.buildVersion=$version -X main.buildCommit=$commit" \
     -o "$root/stratum" ./cmd/stratum
   GOOS=${target%-*} GOARCH=${target#*-} CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0 \
-    go build -trimpath -buildvcs=false \
+    go build -tags=stratum_confined -trimpath -buildvcs=false \
     -ldflags "-s -w -buildid= -X main.buildVersion=$version -X main.buildCommit=$commit" \
     -o "$root/stratum-gate" ./cmd/stratum-gate
   GOOS=${target%-*} GOARCH=${target#*-} CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0 \

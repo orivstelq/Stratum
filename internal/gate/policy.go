@@ -86,6 +86,10 @@ func LoadHostSnapshot(path string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseHostSnapshot(data)
+}
+
+func parseHostSnapshot(data []byte) (map[string]string, error) {
 	root, err := config.Parse("host.toml", data)
 	if err != nil {
 		return nil, errors.New("invalid host snapshot")

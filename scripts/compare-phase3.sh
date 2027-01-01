@@ -25,7 +25,14 @@ for side in incoming final; do
   mkdir "$scratch/$side/scripts";cp -R "$src/scripts/gate-summary" "$scratch/$side/scripts/"
 done
 # Original source byte identity and identical metadata are checked separately.
-for dir in cmd/stratum internal/config internal/inspect internal/process; do diff -r "$scratch/baseline/$dir" "$scratch/final/$dir"; done
+# Verify every original source file byte-for-byte. Additive, Gate-only files
+# may share the config package; the identical-metadata binary cmp below must
+# still prove that the original CLI did not change.
+for dir in cmd/stratum internal/config internal/inspect internal/process; do
+  (cd "$scratch/baseline"; find "$dir" -type f -print0) | while IFS= read -r -d '' file; do
+    cmp "$scratch/baseline/$file" "$scratch/final/$file"
+  done
+done
 for side in baseline final; do
   (cd "$scratch/$side"; go build -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X main.buildVersion=v0.2.0 -X main.buildCommit=$baseline" -o stratum ./cmd/stratum;go test -c -o config.test ./internal/config;go test -c -o inspect.test ./internal/inspect)
 done
@@ -38,10 +45,10 @@ cmp "$scratch/incoming/cmd/stratum-gate/benchmark_test.go" "$scratch/final/cmd/s
 # both source snapshots; production renderer and decoder remain their own arm.
 cp scripts/gate-summary/qualification_benchmark_test.go "$scratch/incoming/scripts/gate-summary/"
 for side in incoming final; do
-  (cd "$scratch/$side";go test -c -o gate.test ./internal/gate;go test -c -o process.test ./cmd/stratum-gate;go test -c -o summary.test ./scripts/gate-summary)
+  (cd "$scratch/$side";go test -tags=stratum_confined -c -o gate.test ./internal/gate;go test -tags=stratum_confined -c -o process.test ./cmd/stratum-gate;go test -c -o summary.test ./scripts/gate-summary)
 done
 check_idle() { if active_jobs; then echo 'Competing workload observed; timed subgroup/pair is invalid'; return 3; fi; }
-run_timed() { check_idle || return $?; "$@" || return $?; check_idle || return $?; }
+run_timed() { check_idle || return $?; printf 'timestamp=%s\n' "$(date -u +%FT%TZ)"; uptime; "$@" || return $?; check_idle || return $?; }
 sample_original() {
   local side=$1 duration=$2 dir="$scratch/$1"
   printf 'original round %s %s\n' "$round" "$side"
@@ -54,7 +61,7 @@ sample_gate() {
   printf 'gate round %s %s\n' "$round" "$side"
   (cd "$dir/internal/gate" && run_timed "$dir/gate.test" -test.run '^$' -test.bench '^BenchmarkGate/(complete_review|typed_comparison|render_json|render_text)$' -test.benchmem -test.benchtime "$duration" -test.cpu 2 -test.count 1) || return $?
   (cd "$dir/scripts/gate-summary" && run_timed "$dir/summary.test" -test.run '^$' -test.bench '^BenchmarkSummaryQualification$' -test.benchmem -test.benchtime "$duration" -test.cpu 2 -test.count 1) || return $?
-  (cd "$dir/cmd/stratum-gate" && run_timed "$dir/process.test" -test.run '^$' -test.bench 'BenchmarkWorkerStartup|BenchmarkGateProcess/(small_allow|small_deny|large_no_drift|large_sparse|large_dense|large_near_limit|schema_failure|incomplete)' -test.benchmem -test.benchtime "$duration" -test.cpu 2 -test.count 1) || return $?
+  (cd "$dir/cmd/stratum-gate" && export GOFLAGS=-tags=stratum_confined && run_timed "$dir/process.test" -test.run '^$' -test.bench 'BenchmarkWorkerStartup|BenchmarkGateProcess/(small_allow|small_deny|large_no_drift|large_sparse|large_dense|large_near_limit|schema_failure|incomplete)' -test.benchmem -test.benchtime "$duration" -test.cpu 2 -test.count 1) || return $?
 }
 paired() {
   local duration=$1

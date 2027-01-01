@@ -60,6 +60,19 @@ jobs:
           go test -race -count=1 -timeout=5m ./...
           go test -cover -count=1 -timeout=5m ./...
           go build ./...
+          go vet -tags=stratum_confined ./...
+          GOFLAGS=-tags=stratum_confined go test -v -count=1 -timeout=5m ./... | tee "$RUNNER_TEMP/confined-tests.log"
+          awk '/^[[:space:]]*--- PASS:/ {passed++} /^[[:space:]]*--- SKIP:/ {skipped++}
+               END {printf "Confined variant: passed %d, skipped %d (including subtests)\n", passed, skipped}' "$RUNNER_TEMP/confined-tests.log"
+          GOFLAGS=-tags=stratum_confined go test -race -count=1 -timeout=5m ./...
+          GOFLAGS=-tags=stratum_confined go test -cover -count=1 -timeout=5m ./...
+          go build -tags=stratum_confined ./...
+      - name: Verify byte-identical original CLI on the native host
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/typed-review-gate'
+        run: |
+          baseline=43c1b1b2a4ce1caa6a01d361868db070d6ea9263
+          if ! git cat-file -e "$baseline^{commit}"; then git fetch --no-tags --depth=1 origin "$baseline"; fi
+          bash scripts/verify-original-cli.sh
       - name: Install and exercise the proposed release on the native host
         if: github.ref_type != 'tag'
         env:
@@ -67,7 +80,8 @@ jobs:
         run: |
           version=$(awk '/^## v[0-9]/ {print $2; exit}' CHANGELOG.md)
           commit=$(git rev-parse HEAD)
-          go install -trimpath ./cmd/stratum ./cmd/stratum-gate ./scripts/gate-summary
+          go install -trimpath ./cmd/stratum ./scripts/gate-summary
+          go install -tags=stratum_confined -trimpath ./cmd/stratum-gate
           "$GOBIN/stratum" --version
           "$GOBIN/stratum-gate" --version
           "$GOBIN/stratum-gate" --base-manifest examples/gate/base/stratum.toml --base-env production --candidate-manifest examples/gate/candidate/stratum.toml --candidate-env production --policy examples/gate/trusted/review.toml --json
@@ -86,13 +100,18 @@ jobs:
         shell: bash
         env:
           FUZZ_PARALLEL: '2'
-        run: bash scripts/fuzz-all.sh
+        run: |
+          echo 'Legacy build fuzz targets'
+          bash scripts/fuzz-all.sh
+          echo 'Confined build fuzz targets'
+          GOFLAGS=-tags=stratum_confined bash scripts/fuzz-all.sh
       - name: Scan for known Go vulnerabilities
         shell: bash
         run: |
           export GOBIN="$RUNNER_TEMP/stratum-tools"
           go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
           "$GOBIN/govulncheck" -show verbose -test ./...
+          GOFLAGS=-tags=stratum_confined "$GOBIN/govulncheck" -show verbose -test ./...
 
   synthetic-isolation-host-only:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/typed-review-gate'
@@ -128,3 +147,55 @@ jobs:
             fi
           done
           exit "$result"
+
+  synthetic-isolation-confined:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/typed-review-gate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+      GOTELEMETRY: "off"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Qualify confined evaluation using maintainer synthetic inputs
+        shell: bash
+        run: |
+          uname -sm
+          git log -1 --format='%H %T'
+          go mod download
+          go mod verify
+          evidence="$RUNNER_TEMP/confined-evidence"
+          result=0
+          bash scripts/qualify-isolation.sh --confined "$evidence" || result=$?
+          if [[ -d "$evidence" ]]; then
+            for file in "$evidence"/confined-* "$evidence"/synthetic-*.json "$evidence"/disposition.txt "$evidence"/unsupported-stage.err; do
+              if [[ -f "$file" ]]; then
+                printf '\n%s\n' "$(basename "$file")"
+                cat "$file"
+              fi
+            done
+          fi
+          exit "$result"
+
+  qualification-candidate:
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/typed-review-gate'
+    needs: [verify, synthetic-isolation-host-only, synthetic-isolation-confined]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every synthetic and native qualification job
+        env:
+          NATIVE: ${{ needs.verify.result }}
+          HOST: ${{ needs.synthetic-isolation-host-only.result }}
+          CONFINED: ${{ needs.synthetic-isolation-confined.result }}
+        run: |
+          test "$NATIVE" = success
+          test "$HOST" = success
+          test "$CONFINED" = success

@@ -1,6 +1,8 @@
 # Opt-in example only. Install under .github/workflows on an independently
 # controlled protected branch only after both revision IDs have been reviewed.
-# This fixture workflow must not be used for arbitrary fork content.
+# This legacy trusted fixture workflow must not be used for arbitrary fork content.
+# The separate confined synthetic rehearsal is scripts/qualify-isolation.sh
+# --confined. It is not an independently protected review workflow.
 name: Trusted configuration fixtures
 on:
   workflow_dispatch:

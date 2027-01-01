@@ -11,17 +11,24 @@ command -v timeout >/dev/null || blocked 'outer timeout utility required'
 [[ $(podman --remote=false info --format '{{.Host.Security.Rootless}} {{.Host.CgroupsVersion}}') == 'true v2' ]] || blocked 'rootless cgroup v2 required'
 if [[ ${1:-} == --preflight ]]; then echo 'Preflight passed; effective enforcement is not yet verified'; exit 0; fi
 host_controls_only=false
-if [[ ${1:-} == --host-controls ]]; then host_controls_only=true; shift; fi
-[[ $# == 1 ]] || blocked 'usage: qualify-isolation.sh [--host-controls] NEW_PRIVATE_EVIDENCE_DIRECTORY'
+confined_only=false
+case ${1:-} in
+  --host-controls) host_controls_only=true; shift ;;
+  --confined) confined_only=true; shift ;;
+esac
+[[ $# == 1 ]] || blocked 'usage: qualify-isolation.sh [--host-controls|--confined] NEW_PRIVATE_EVIDENCE_DIRECTORY'
 mkdir -m 700 "$1" || blocked 'fresh evidence directory required'
 evidence=$(cd "$1" && pwd -P)
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 export GOTOOLCHAIN=local GOTELEMETRY=off GOPROXY=off GOMAXPROCS=2 CGO_ENABLED=0
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/stratum-isolation.XXXXXX")
+scratch=$(cd "$scratch" && pwd -P)
 image="localhost/stratum-isolation-$$"
 server_pid=
+observer_pid=
 current_container=
 cleanup() {
+  if [[ -n $observer_pid ]]; then kill "$observer_pid" 2>/dev/null || true; wait "$observer_pid" 2>/dev/null || true; fi
   if [[ -n $server_pid ]]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
   if [[ -n $current_container ]] && podman --remote=false container exists "$current_container"; then
     podman --remote=false stop --time 1 "$current_container" >/dev/null 2>&1 || true
@@ -29,12 +36,13 @@ cleanup() {
   fi
   podman --remote=false image rm "$image" >/dev/null 2>&1 || true
   # This directory is created by this invocation and holds synthetic files only.
+  if [[ -d "$scratch/confined-stage" ]]; then chmod -R u+w "$scratch/confined-stage"; fi
   rm -r "$scratch"
 }
 trap cleanup EXIT
 mkdir "$scratch/build" "$scratch/inputs" "$scratch/inputs/base" "$scratch/inputs/candidate" "$scratch/inputs/trusted"
 chmod 755 "$scratch" "$scratch/inputs" "$scratch/inputs/"{base,candidate,trusted}
-(cd "$root"; go build -trimpath -o "$scratch/build/gate" ./cmd/stratum-gate; go build -trimpath -o "$scratch/build/probe" ./scripts/isolation-probe; go build -trimpath -o "$scratch/summary" ./scripts/gate-summary)
+(cd "$root"; go build -tags=stratum_confined -trimpath -o "$scratch/build/gate" ./cmd/stratum-gate; go build -trimpath -o "$scratch/build/probe" ./scripts/isolation-probe; go build -trimpath -o "$scratch/summary" ./scripts/gate-summary)
 (cd "$root"; git rev-parse HEAD; git status --short) > "$evidence/source-identity.txt"
 sha256sum "$scratch/build/gate" "$scratch/build/probe" "$scratch/summary" > "$evidence/trusted-tool-digests.txt"
 cat > "$scratch/build/Containerfile" <<'DOCKER'
@@ -177,4 +185,11 @@ if [[ $host_controls_only == true ]]; then
   printf '%s\n' 'host-controls=PASS; external-candidate=BLOCKED; independent review and origin confinement outstanding' | tee "$evidence/disposition.txt"
   exit 0
 fi
-blocked 'host boundary controls and authority results require independent review; cross-root origin confinement is not implemented'
+# Run explicitly distinct application origin qualification using separately
+# staged synthetic roots; the host-only legacy observation remains intact.
+source "$root/scripts/qualify-confined.sh"
+if [[ $confined_only == true ]]; then
+  printf '%s\n' 'host-controls=PASS; confined-synthetic=PASS; protected-authority=BLOCKED; human-review=BLOCKED' | tee "$evidence/disposition.txt"
+  exit 0
+fi
+blocked 'synthetic host and origin controls observed; independent protected authority and human approval remain outstanding'

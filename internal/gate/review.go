@@ -30,12 +30,12 @@ func resolve(input Input, host map[string]string) (config.Resolution, error) {
 	return m.Resolve(input.Environment, host)
 }
 
-func verify(input Input, res config.Resolution, resolveErr error, required bool) (Side, string) {
+func verifySide(input Input, resolveErr error, required bool, verify func() (config.Verification, error)) (Side, string) {
 	side := Side{Environment: input.Environment, Schema: "not_checked"}
 	if resolveErr != nil {
 		return side, "configuration_failed"
 	}
-	v, err := config.Verify(res)
+	v, err := verify()
 	switch {
 	case errors.Is(err, config.ErrVerificationIncomplete):
 		side.Schema = "incomplete"
@@ -55,12 +55,16 @@ func verify(input Input, res config.Resolution, resolveErr error, required bool)
 func Review(p *Policy, base, candidate Input, host map[string]string) (Report, error) {
 	old, oldErr := resolve(base, host)
 	new, newErr := resolve(candidate, host)
-	a, ar := verify(base, old, oldErr, p.RequireSchemas)
-	b, br := verify(candidate, new, newErr, p.RequireSchemas)
+	a, ar := verifySide(base, oldErr, p.RequireSchemas, func() (config.Verification, error) { return config.Verify(old) })
+	b, br := verifySide(candidate, newErr, p.RequireSchemas, func() (config.Verification, error) { return config.Verify(new) })
+	return finishReview(p, old.Root, new.Root, a, b, ar, br)
+}
+
+func finishReview(p *Policy, old, new config.Value, a, b Side, ar, br string) (Report, error) {
 	if ar != "ok" || br != "ok" {
 		return Report{}, &ReviewError{a, b, ar, br}
 	}
-	decisions, err := Evaluate(p, old.Root, new.Root)
+	decisions, err := Evaluate(p, old, new)
 	if err != nil {
 		return Report{}, err
 	}

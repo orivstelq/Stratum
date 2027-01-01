@@ -31,11 +31,12 @@ const (
 // Paths and environment identifiers travel on stdin, never in worker argv.
 // There is no implicit ambient host snapshot.
 type request struct {
-	Version   int        `json:"version"`
-	Base      gate.Input `json:"base"`
-	Candidate gate.Input `json:"candidate"`
-	Policy    string     `json:"policy"`
-	Host      string     `json:"host"`
+	Version   int                 `json:"version"`
+	Base      gate.Input          `json:"base"`
+	Candidate gate.Input          `json:"candidate"`
+	Policy    string              `json:"policy"`
+	Host      string              `json:"host"`
+	Roots     *gate.ConfinedRoots `json:"confined_roots,omitempty"`
 }
 type response struct {
 	Version    int          `json:"version"`
@@ -80,7 +81,7 @@ func safeDiagnostic(s string) bool {
 	return ruleDiagnostic.MatchString(s) || slices.Contains([]string{
 		"policy: cannot open input", "policy: expected a regular input file", "policy: cannot read input", "policy: invalid policy", "policy: review resource limit exceeded", "policy: duplicate rule ID", "policy: duplicate grant path", "policy: duplicate deny path and scope",
 		"host snapshot: cannot open input", "host snapshot: expected a regular input file", "host snapshot: cannot read input", "host snapshot: invalid host snapshot", "host snapshot: invalid host snapshot mapping", "host snapshot: review resource limit exceeded",
-		"grant path does not address a terminal", "deny path traverses an array", "invalid policy", "review resource limit exceeded", "cannot render report", "evaluation failed",
+		"confined input unavailable", "grant path does not address a terminal", "deny path traverses an array", "invalid policy", "review resource limit exceeded", "cannot render report", "evaluation failed",
 	}, s)
 }
 
@@ -97,7 +98,14 @@ func validRequest(r request) bool {
 		return false
 	}
 	remaining := maxRequest
-	for _, field := range []string{r.Base.Manifest, r.Base.Environment, r.Candidate.Manifest, r.Candidate.Environment, r.Policy, r.Host} {
+	fields := []string{r.Base.Manifest, r.Base.Environment, r.Candidate.Manifest, r.Candidate.Environment, r.Policy, r.Host}
+	if r.Roots != nil {
+		if !r.Roots.Valid() {
+			return false
+		}
+		fields = append(fields, r.Roots.Base, r.Roots.Candidate, r.Roots.Trusted)
+	}
+	for _, field := range fields {
 		remaining -= len(field)
 		if remaining < 0 || !utf8.ValidString(field) || strings.ContainsRune(field, 0) {
 			return false
@@ -152,6 +160,13 @@ func decodeResponse(data []byte, r request) (response, error) {
 }
 
 func evaluate(r request) (gate.Report, string) {
+	if r.Roots != nil {
+		report, err := gate.ReviewConfined(*r.Roots, r.Base, r.Candidate, r.Policy, r.Host)
+		if err != nil {
+			return gate.Report{}, err.Error()
+		}
+		return report, ""
+	}
 	p, err := gate.LoadPolicy(r.Policy)
 	if err != nil {
 		return gate.Report{}, "policy: " + err.Error()
