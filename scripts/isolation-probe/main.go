@@ -9,11 +9,13 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -141,7 +143,7 @@ func inspect(outside string) error {
 	if _, err := os.ReadFile("/inputs/base/service.toml"); err != nil {
 		return errors.New("intended read failed")
 	}
-	for _, path := range []string{"/inputs/base/write-probe", "/write-probe"} {
+	for _, path := range []string{"/inputs/base/write-probe", "/write-probe", "/tmp/write-probe", "/var/tmp/write-probe", "/run/write-probe", "/dev/shm/write-probe"} {
 		if err := os.WriteFile(path, []byte("synthetic"), 0600); err == nil {
 			return errors.New("unexpected writable path")
 		}
@@ -187,12 +189,53 @@ func throttle() error {
 	return nil
 }
 func memory() error {
+	const cgroup = "/sys/fs/cgroup/"
+	if read(cgroup+"memory.max") != "25165824" || read(cgroup+"memory.swap.max") != "0" {
+		return errors.New("memory negative control requires verified low cap")
+	}
+	before, err := memoryKills(read(cgroup + "memory.events"))
+	if err != nil || before != 0 {
+		return errors.New("initial memory kill counter unavailable or nonzero")
+	}
+	fmt.Printf("memory.max=%s swap.max=%s events-before=%s\n", read(cgroup+"memory.max"), read(cgroup+"memory.swap.max"), read(cgroup+"memory.events"))
+	// Keep the container cgroup alive after the bounded child is killed so the
+	// independent host sampler can observe the kernel's actual event counter.
+	child := exec.Command("/probe", "memory-child")
+	child.Stdout = os.Stdout
+	child.Stderr = os.Stderr
+	var exit *exec.ExitError
+	if err := child.Run(); !errors.As(err, &exit) {
+		return errors.New("memory allocation child did not fail by signal")
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+		return errors.New("memory allocation child did not receive SIGKILL")
+	}
+	after, err := memoryKills(read(cgroup + "memory.events"))
+	if err != nil || after <= before {
+		return errors.New("kernel memory kill counter did not increase")
+	}
+	fmt.Printf("verified-oom-kill before=%d after=%d child_signal=9; peak=%s\n", before, after, read(cgroup+"memory.peak"))
+	time.Sleep(time.Second)
+	return errors.New("verified memory denial")
+}
+
+func memoryKills(events string) (int64, error) {
+	for _, line := range strings.Split(events, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[0] == "oom_kill" {
+			return strconv.ParseInt(fields[1], 10, 64)
+		}
+	}
+	return 0, errors.New("missing memory kill counter")
+}
+
+func memoryChild() error {
 	// Bounded 40 MiB synthetic allocation inside a disposable 24 MiB hard cap.
 	// This mode refuses to run unless the effective cap is already in place.
 	if read("/sys/fs/cgroup/memory.max") != "25165824" || read("/sys/fs/cgroup/memory.swap.max") != "0" {
 		return errors.New("memory negative control requires verified low cap")
 	}
-	fmt.Printf("memory.max=%s swap.max=%s events-before=%s\n", read("/sys/fs/cgroup/memory.max"), read("/sys/fs/cgroup/memory.swap.max"), read("/sys/fs/cgroup/memory.events"))
 	// Give the outside observer a bounded window to attach its cgroup sampler.
 	time.Sleep(500 * time.Millisecond)
 	chunks := make([][]byte, 0, 40)
@@ -256,6 +299,8 @@ func main() {
 			err = throttle()
 		case "memory":
 			err = memory()
+		case "memory-child":
+			err = memoryChild()
 		case "endpoint":
 			err = endpoint()
 		case "connect":

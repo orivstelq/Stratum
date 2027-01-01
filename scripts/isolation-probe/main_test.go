@@ -78,3 +78,14 @@ func TestLocalNetworkControl(t *testing.T) {
 		t.Fatal("closed endpoint unexpectedly connected")
 	}
 }
+
+func TestMemoryKillCounter(t *testing.T) {
+	if count, err := memoryKills("oom 2\noom_kill 1\noom_group_kill 0"); err != nil || count != 1 {
+		t.Fatalf("kernel kill counter = %d, %v", count, err)
+	}
+	for _, events := range []string{"unavailable", "oom 2", "oom_kill invalid"} {
+		if _, err := memoryKills(events); err == nil {
+			t.Fatalf("accepted invalid event counters %q", events)
+		}
+	}
+}

@@ -87,7 +87,7 @@ printf 'synthetic outside marker\n' > "$scratch/outside-marker"
 chmod 644 "$scratch/inputs/"{base,candidate,trusted}/*.toml "$scratch/inputs/"{base,candidate}/schema.json
 "$scratch/build/probe" stage "$scratch/inputs" || blocked 'synthetic path inventory rejected'
 (cd "$scratch/inputs"; find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$evidence/fixture-digests.txt"
-base_args=(--network none --http-proxy=false --unsetenv-all --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 32 --cpus 0.5 --memory 128m --memory-swap 128m --user 65532:65532 --pull=never -v "$scratch/inputs:/inputs:ro")
+base_args=(--network none --http-proxy=false --unsetenv-all --read-only --read-only-tmpfs=false --ipc=none --cap-drop ALL --security-opt no-new-privileges --pids-limit 32 --cpus 0.5 --memory 128m --memory-swap 128m --user 65532:65532 --pull=never -v "$scratch/inputs:/inputs:ro")
 sequence=0
 run_for() {
   local duration=$1 result=0
@@ -109,7 +109,7 @@ run /probe cpu > "$evidence/cpu.txt" || blocked 'CPU throttling not observed'
 memname="stratum-qualify-memory-$$"
 current_container=$memname
 memexit=0
-timeout --kill-after=2s 12s podman --remote=false run --name "$memname" --network none --http-proxy=false --unsetenv-all --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 32 --cpus 0.5 --memory 24m --memory-swap 24m --user 65532:65532 --pull=never "$image" /probe memory >"$evidence/memory.txt" 2>&1 &
+timeout --kill-after=2s 12s podman --remote=false run --name "$memname" --network none --http-proxy=false --unsetenv-all --read-only --read-only-tmpfs=false --ipc=none --cap-drop ALL --security-opt no-new-privileges --pids-limit 32 --cpus 0.5 --memory 24m --memory-swap 24m --user 65532:65532 --pull=never "$image" /probe memory >"$evidence/memory.txt" 2>&1 &
 mem_observer=$!
 # A bounded outside sampler tries to observe the low-cap cgroup before it is
 # deleted. Unavailable host counters are recorded as an unresolved control.
@@ -118,7 +118,13 @@ for i in {1..80}; do
   if [[ $pid =~ ^[1-9][0-9]*$ && -r /proc/$pid/cgroup ]]; then
     group=$(awk -F: '$1=="0" {print $3}' "/proc/$pid/cgroup" || true)
     if [[ $group == /* && $group != *..* && -r /sys/fs/cgroup$group/memory.events ]]; then
-      { printf 'sample %s\n' "$i"; cat "/sys/fs/cgroup$group/memory.max" "/sys/fs/cgroup$group/memory.swap.max" "/sys/fs/cgroup$group/memory.peak" "/sys/fs/cgroup$group/memory.events"; } >> "$evidence/memory-outside.txt" 2>/dev/null || true
+      {
+        printf 'sample %s\n' "$i"
+        for counter in memory.max memory.swap.max memory.peak; do
+          printf '%s %s\n' "$counter" "$(cat "/sys/fs/cgroup$group/$counter")"
+        done
+        cat "/sys/fs/cgroup$group/memory.events"
+      } >> "$evidence/memory-outside.txt" 2>/dev/null || true
     fi
   fi
   if ! kill -0 "$mem_observer" 2>/dev/null; then break; fi
@@ -129,8 +135,13 @@ oom=$(podman --remote=false container inspect --format '{{.State.OOMKilled}} {{.
 printf 'exit=%s inspect=%s\n' "$memexit" "$oom" >> "$evidence/memory.txt"
 podman --remote=false container rm "$memname" >>"$evidence/memory.txt" 2>&1 || blocked 'memory control container did not clean up'
 current_container=
-[[ $memexit == 137 && $oom == 'true 137' ]] || blocked 'hard memory negative control failed'
+# The probe's supervisor remains alive while its allocation child is killed.
+# Podman's container-level OOM flag is recorded, but child-level kernel events
+# and wait status are the deciding evidence. No successful exit is accepted.
+[[ $memexit == 2 && ( $oom == 'true 2' || $oom == 'false 2' ) ]] || blocked 'hard memory negative control failed'
+grep -Eq '^verified-oom-kill before=0 after=[1-9][0-9]* child_signal=9; peak=[0-9]+$' "$evidence/memory.txt" || blocked 'allocation child kill was not verified'
 [[ -s "$evidence/memory-outside.txt" ]] || blocked 'outside memory counters unavailable'
+awk '$1=="sample" {max=swap=peak=0} $1=="memory.max" && $2==25165824 {max=1} $1=="memory.swap.max" && $2==0 {swap=1} $1=="memory.peak" && $2>=20971520 {peak=1} $1=="oom_kill" && $2>0 && max && swap && peak {observed=1} END {exit !observed}' "$evidence/memory-outside.txt" || blocked 'outside hard memory limit, peak and kill event not jointly observed'
 "$scratch/build/probe" endpoint > "$scratch/endpoint" & server_pid=$!
 for i in {1..30}; do [[ -s "$scratch/endpoint" ]] && break; sleep 0.1; done
 address=$(cat "$scratch/endpoint")
