@@ -1,12 +1,12 @@
-# Stratum v0.2.0 release verification
+# Stratum v0.3.0 release verification
 
 Stratum supports Linux amd64 and macOS arm64. Maintenance covers correctness, compatibility and dependency updates. No configuration migration is required for manifest version 1. See [installation](installation.md), [command examples](../README.md) and [machine output](json-output.md).
 
 ## Evidence and scope
 
-The [candidate engineering record](rc1.md) describes the earlier local checkpoint. Its outstanding Linux gate applies to that checkpoint. The [native verification runs](https://github.com/orivstelq/Stratum/actions/workflows/verify.yml) and [tagged builds](https://github.com/orivstelq/Stratum/actions/workflows/release.yml) are the release record. Match the commit shown by `stratum --version` to the commit referenced by [v0.2.0](https://github.com/orivstelq/Stratum/releases/tag/v0.2.0).
+The [candidate engineering record](rc1.md) describes the earlier local checkpoint. Its outstanding Linux gate applies to that checkpoint. The [native verification runs](https://github.com/orivstelq/Stratum/actions/workflows/verify.yml) and [tagged builds](https://github.com/orivstelq/Stratum/actions/workflows/release.yml) are the release record. Match the commit shown by `stratum --version` to the commit referenced by [v0.3.0](https://github.com/orivstelq/Stratum/releases/tag/v0.3.0).
 
-The stable promotion leaves the measured Go implementation, modules and synthetic fixtures unchanged. The [five alternating pairs](benchmarks/rc1.txt) compare v0.1.0 and the candidate on an Apple M2 with Go 1.27.5. Their results describe that workload. The historical Linux data used a different host. File-backed resolution took 26.67 ms at the median, above the exploratory 15 ms goal. CLI startup rose 1.2%, flat TOML allocations rose 2.4% and the candidate executable grew by 128 bytes. The original macOS coverage profile measured 90.3%.
+The measurements in the earlier candidate record are historical v0.2.0 evidence. See [Phase 3](gate-phase-3.md) for the Gate qualification history.
 
 ## Release checks
 
@@ -17,3 +17,9 @@ The public archives contain the CLI, examples, project license, dependency notic
 ## Operational boundaries
 
 Only trusted files, schemas and commands should be used. Input limits do not bound schema evaluation time. File reads follow symlinks. No terminal foreground handoff is performed and descendants can leave the supervised process group. Redaction tracks declared file references, including overridden references. Plain strings, host mappings, child output and privileged process inspection can reveal values. Stratum provides no process containment or memory-erasure guarantee. See [security boundaries](../SECURITY.md).
+
+## Supported use in v0.3.0
+
+The supported workflow uses reviewed local configurations and a separately trusted policy. Both archives include Stratum, stratum-gate, gate-summary, examples and documentation. The recorded demo lives in the source tree. To roll back, restore the verified [v0.2.0 bundle](https://github.com/orivstelq/Stratum/releases/tag/v0.2.0) and remove the optional tools.
+
+The owner limited this release to trusted inputs after the [corrective qualification](https://github.com/orivstelq/Stratum/actions/runs/53090290455). The historical hold on external-input enforcement remains in effect. Synthetic confinement results apply to the tested fixtures and environment. No independent human approval or protected evaluator is claimed. Do not use the companion as an approval authority for untrusted contributions. See [adoption](gate-adoption.md) and [security boundaries](../SECURITY.md).

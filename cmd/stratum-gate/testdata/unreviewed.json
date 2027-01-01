@@ -1,0 +1,1 @@
+{"version":1,"status":"denied","base":{"environment":"production","schema":"validated"},"candidate":{"environment":"unreviewed","schema":"validated"},"decisions":[{"path":"/feature/preview","change":"added","old_kind":null,"new_kind":"bool","structural":false,"rule_ids":[],"allowed":false,"reason":"unmatched_change"}],"summary":{"changes":1,"allowed":0,"denied":1}}

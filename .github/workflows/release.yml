@@ -1,6 +1,12 @@
 name: Release
 
 on:
+  workflow_dispatch:
+    inputs:
+      approved_commit:
+        description: 'Publish v0.3.0 from main only. Enter the full verified main commit SHA.'
+        required: true
+        type: string
   push:
     tags: ['v*.*.*']
 
@@ -32,7 +38,7 @@ jobs:
       - name: Package and verify reproducibility
         id: build
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && 'v0.3.0' || github.ref_name }}
         run: |
           commit=$(git rev-parse HEAD)
           scripts/package-release.sh "$VERSION" "$commit" dist
@@ -60,7 +66,7 @@ jobs:
           cache: false
       - name: Rebuild and match the qualified archive digests
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && 'v0.3.0' || github.ref_name }}
           COMMIT: ${{ needs.package.outputs.commit }}
           EXPECTED: ${{ needs.package.outputs.checksums }}
         run: |
@@ -70,17 +76,23 @@ jobs:
           cat dist/SHA256SUMS
       - name: Test source installation and native archive
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && 'v0.3.0' || github.ref_name }}
           COMMIT: ${{ needs.package.outputs.commit }}
           GOBIN: ${{ runner.temp }}/stratum-source-bin
         run: |
-          go install -trimpath ./cmd/stratum
+          go install -trimpath ./cmd/stratum ./cmd/stratum-gate ./scripts/gate-summary
           "$GOBIN/stratum" --version
+          "$GOBIN/stratum-gate" --version
+          "$GOBIN/stratum-gate" --base-manifest examples/gate/base/stratum.toml --base-env production --candidate-manifest examples/gate/candidate/stratum.toml --candidate-env production --policy examples/gate/trusted/review.toml --json
           "$GOBIN/stratum" --manifest examples/quickstart/stratum.toml verify --env production
+          go run ./scripts/record-demo "$GOBIN/stratum-gate" "$GOBIN/gate-summary" "$PWD" site/cases.js --check
           scripts/smoke-release.sh "$VERSION" "$COMMIT" dist
 
   publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-')) ||
+      (github.event_name == 'workflow_dispatch' && github.repository == 'orivstelq/Stratum' &&
+       github.ref == 'refs/heads/main' && inputs.approved_commit == github.sha)
     needs: [verify, package, smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -96,7 +108,7 @@ jobs:
           cache: false
       - name: Rebuild and match the qualified archive digests
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && 'v0.3.0' || github.ref_name }}
           COMMIT: ${{ needs.package.outputs.commit }}
           EXPECTED: ${{ needs.package.outputs.checksums }}
         run: |
@@ -108,36 +120,72 @@ jobs:
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && 'v0.3.0' || github.ref_name }}
           COMMIT: ${{ needs.package.outputs.commit }}
         run: |
           sha256sum -c SHA256SUMS
           for target in linux-amd64 darwin-arm64; do
             name=stratum-$VERSION-$target
+            go run ../scripts/archive.go --verify "$name.tar.gz" "$name" ../scripts/release-inventory.txt
             license="$RUNNER_TEMP/stratum-project-license"
             if ! tar -xOzf "$name.tar.gz" "$name/LICENSE" >"$license" || ! test -s "$license"; then
               printf '%s\n' 'A project LICENSE must be approved and included before publication.' >&2
               exit 1
             fi
+            for item in stratum stratum-gate gate-summary docs/gate-contract.md THIRD_PARTY_NOTICES.md examples/gate/trusted/review.toml; do
+              tar -tzf "$name.tar.gz" "$name/$item" >/dev/null
+            done
           done
-          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha)
-          test "$tagged" = "$COMMIT"
           awk -v version="$VERSION" '/^## / {show=($2==version); next} show' ../CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           test -s "$RUNNER_TEMP/notes.md"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$VERSION" = v0.3.0
+            test "$COMMIT" = "$GITHUB_SHA"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$COMMIT"
+            # Create only a new tag. A conflicting ref fails the run.
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$VERSION" -f sha="$COMMIT"
+          fi
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha)
+          test "$tagged" = "$COMMIT"
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
             "stratum-$VERSION-linux-amd64.tar.gz" "stratum-$VERSION-darwin-arm64.tar.gz" SHA256SUMS
           gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false
 
-      - name: Verify public downloads and repeat Linux installation
+  public-downloads:
+    needs: [publish, package]
+    if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-')) ||
+      (github.event_name == 'workflow_dispatch' && github.repository == 'orivstelq/Stratum' &&
+       github.ref == 'refs/heads/main' && inputs.approved_commit == github.sha)
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          ref: ${{ needs.package.outputs.commit }}
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Verify public downloads on the native platform
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && 'v0.3.0' || github.ref_name }}
           COMMIT: ${{ needs.package.outputs.commit }}
+          EXPECTED: ${{ needs.package.outputs.checksums }}
         run: |
+          test "$(git rev-parse HEAD)" = "$COMMIT"
           mkdir public
           for asset in SHA256SUMS "stratum-$VERSION-linux-amd64.tar.gz" "stratum-$VERSION-darwin-arm64.tar.gz"; do
             curl -fsSL --retry 5 --retry-all-errors -o "public/$asset" \
               "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION/$asset"
-            cmp "dist/$asset" "public/$asset"
           done
+          printf '%s  public/SHA256SUMS\n' "$EXPECTED" | shasum -a 256 -c -
           scripts/smoke-release.sh "$VERSION" "$COMMIT" public

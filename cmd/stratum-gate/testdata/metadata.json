@@ -1,0 +1,1 @@
+{"version":1,"status":"denied","base":{"environment":"literal","schema":"validated"},"candidate":{"environment":"metadata","schema":"validated"},"decisions":[{"path":"/auth/token","change":"sensitivity_changed","old_kind":"string","new_kind":"string","structural":false,"rule_ids":[],"allowed":false,"reason":"sensitive_change"}],"summary":{"changes":1,"allowed":0,"denied":1}}

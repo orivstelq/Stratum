@@ -2,9 +2,9 @@
 
 Why does production start four workers when the base file says two? Stratum replays local configuration layers in a defined order and shows which file won. Compare environments by typed values, check the result against an offline JSON Schema, then run a command with an explicit environment. All four operations use the same Go binary and manifest.
 
-**[Download v0.2.0](https://github.com/orivstelq/Stratum/releases/tag/v0.2.0)** · [Installation and checksums](docs/installation.md) · [Release verification](docs/release.md)
+**[Download v0.3.0](https://github.com/orivstelq/Stratum/releases/tag/v0.3.0)** · [Installation and checksums](docs/installation.md) · [Release verification](docs/release.md)
 
-Stratum is in maintenance mode. The focus is compatibility, correctness and dependency maintenance.
+**Trusted inputs only.** Use configurations, schemas and policies you have reviewed. Gate does not provide independent enforcement for external submissions. See [security boundaries](SECURITY.md).
 
 ## Install
 
@@ -114,3 +114,24 @@ On an Apple M2 with Go 1.27.5, the local median for loading and resolving ten JS
 ## Development
 
 From a source checkout, run `go test -count=1 ./...` and `go vet ./...`. The [qualification report](docs/rc1.md#repeat-the-local-gates) includes race, coverage, fuzz and dependency checks. To reproduce the comparison, use `scripts/compare.sh` from a checkout with the v0.1.0 tag available.
+
+## Optional typed change review
+
+The separate local `stratum-gate` companion evaluates effective configuration changes between two manifests or environments using an explicit trusted TOML policy. It verifies both configurations, denies sensitive changes, and reports value-free typed decisions. See the [Gate v1 contract](docs/gate-contract.md) for the local build, runnable examples, exit statuses and limitations.
+
+The companion runs reviews in a supervised worker with a deadline. Use `gate-summary` to convert a completed JSON decision into a Markdown summary. The [adoption guide](docs/gate-adoption.md) covers setup, exit codes and troubleshooting.
+
+Explore five [recorded examples online](https://orivstelq.github.io/Stratum/) or use a source checkout. Open `site/index.html` in a browser and compare the JSON, Markdown and reasons for allowed, denied, sensitive, invalid and unchanged configurations. See [release scope](docs/release.md) for supported use and the [Phase 3 record](docs/gate-phase-3.md) for historical measurements.
+
+
+### Try the included review
+
+From the root of an extracted v0.3.0 archive, compare the two production snapshots against the included policy.
+
+```sh
+./stratum-gate --base-manifest examples/gate/base/stratum.toml --base-env production \
+  --candidate-manifest examples/gate/candidate/stratum.toml --candidate-env production \
+  --policy examples/gate/trusted/review.toml --json
+```
+
+Expect an allowed decision and exit code 0. A completed denial returns 1. An incomplete review returns 2. Require both a successful exit and a complete, valid allowed report before accepting a change.

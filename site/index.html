@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore recorded, typed Stratum Gate configuration review decisions.">
+  <title>Stratum Gate — configuration review</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="cases.js" defer></script>
+  <script src="demo.js" defer></script>
+</head>
+<body>
+  <header class="bar"><div class="wrap nav"><a class="brand" href="#top">stratum<span> / gate</span></a><nav aria-label="Page"><a href="#cases">Examples</a><a href="#limits">Trust &amp; limits</a><a href="#run">Run locally</a></nav></div></header>
+  <main id="top" class="wrap">
+    <section class="intro">
+      <p class="eyebrow">Typed configuration review · recorded demonstration</p>
+      <h1>Can production safely scale from 2 workers to 4?</h1>
+      <p class="lede">Compare two independently resolved configuration snapshots against a trusted policy. See exactly which terminal changed, which rule applied, and whether the review completed.</p>
+      <p class="candidate-note"><strong>Trusted inputs only.</strong> Download Stratum <a href="https://github.com/orivstelq/Stratum/releases/tag/v0.3.0">v0.3.0</a>.</p>
+    </section>
+    <section id="cases" aria-labelledby="cases-title" class="workspace">
+      <div class="case-list"><h2 id="cases-title">Choose a recorded case</h2><div id="case-buttons" class="choices" aria-label="Examples"></div></div>
+      <article class="review" aria-labelledby="case-title">
+        <div class="review-heading"><div><p class="small-label">Recorded decision</p><h2 id="case-title">Scale workers</h2></div><p id="status" class="status allowed" role="status" aria-live="polite">Allowed · exit 0</p></div>
+        <p id="question">Can production scale from 2 workers to 4?</p>
+        <div class="policy"><p class="small-label">Trusted rule</p><p id="rule">Exact /service/workers grant: changed int, inclusive 1–8.</p></div>
+        <div class="views" role="group" aria-label="Output format"><button type="button" data-view="explanation" aria-pressed="true">Explanation</button><button type="button" data-view="json" aria-pressed="false">Exact JSON</button><button type="button" data-view="markdown" aria-pressed="false">Markdown</button></div>
+        <pre class="output" id="output" tabindex="0" aria-label="Recorded output">base "production" schema=validated
+candidate "production" schema=validated
+allowed changed "/service/workers" old=int new=int structural=false reason=granted rules=workers-cap
+allowed changes=1 allowed=1 denied=0</pre>
+        <p id="output-note" class="muted">Output recorded from the local synthetic fixture. No review runs in this browser.</p>
+        <div class="command-heading"><h3>Reproduce the case</h3><button type="button" id="copy-command">Copy command</button></div>
+        <pre id="command" class="command" tabindex="0">bin/stratum-gate --base-manifest examples/gate/base/stratum.toml --base-env production --candidate-manifest examples/gate/candidate/stratum.toml --candidate-env production --policy examples/gate/trusted/review.toml --json</pre><p id="copy-status" role="status" aria-live="polite" class="muted"></p>
+        <noscript><p>JavaScript is disabled. The recorded allowed example and reproduction command above remain available. Other examples are included in the local candidate documentation.</p></noscript>
+      </article>
+    </section>
+    <section id="limits" class="limits"><h2>What an approval covers</h2><div class="limit-grid"><div><h3>Typed effective values</h3><p>Exact terminal pointers, declared kinds, integer bounds, structural transitions and sensitivity classification. Unmatched changes deny.</p></div><div><h3>Value-free evidence</h3><p>Reports give path, change, kinds, rule identifiers and reason. Sensitive changes deny, including a change in sensitivity with equal effective values. Unchanged references do not prove that secrets have not rotated.</p></div><div><h3>Independent authority</h3><p>Both configured schemas must pass. Gate v0.3.0 supports reviewed inputs only. External submissions and independent enforcement are unsupported. File paths can follow links and traverse directories.</p></div></div></section>
+    <section id="run" class="run"><h2>Run locally with Go 1.27.5</h2><pre class="command" tabindex="0">mkdir -p bin
+GOTOOLCHAIN=local GOTELEMETRY=off go build -tags=stratum_confined -o bin/stratum-gate ./cmd/stratum-gate
+GOTOOLCHAIN=local GOTELEMETRY=off go build -o bin/gate-summary ./scripts/gate-summary</pre><p>Use the examples from the qualified source checkout. The demo contains recorded, synthetic output only. The worker deadline is separate from the Go soft memory target and the outer job timeout.</p></section>
+  </main>
+  <footer class="wrap footer"><span>Stratum Gate · Policy and report v1</span><a href="https://github.com/orivstelq/Stratum">Repository</a><a href="https://github.com/orivstelq/Stratum/releases/tag/v0.3.0">Current stable downloads</a></footer>
+</body>
+</html>
