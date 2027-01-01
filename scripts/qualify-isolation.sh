@@ -8,7 +8,7 @@ blocked() { printf 'BLOCKED: %s\n' "$*" >&2; exit 2; }
 [[ -z ${CONTAINER_HOST:-} && -z ${CONTAINER_CONNECTION:-} ]] || blocked 'remote container service disallowed'
 command -v podman >/dev/null || blocked 'existing rootless Podman required'
 command -v timeout >/dev/null || blocked 'outer timeout utility required'
-[[ $(podman --remote=false info --format '{{.Host.Security.Rootless}} {{.Host.CgroupVersion}}') == 'true v2' ]] || blocked 'rootless cgroup v2 required'
+[[ $(podman --remote=false info --format '{{.Host.Security.Rootless}} {{.Host.CgroupsVersion}}') == 'true v2' ]] || blocked 'rootless cgroup v2 required'
 if [[ ${1:-} == --preflight ]]; then echo 'Preflight passed; effective enforcement is not yet verified'; exit 0; fi
 host_controls_only=false
 if [[ ${1:-} == --host-controls ]]; then host_controls_only=true; shift; fi
