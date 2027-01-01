@@ -122,3 +122,16 @@ The separate local `stratum-gate` companion evaluates effective configuration ch
 The companion runs reviews in a supervised worker with a deadline. Use `gate-summary` to convert a completed JSON decision into a Markdown summary. The [adoption guide](docs/gate-adoption.md) covers setup, exit codes and troubleshooting.
 
 Explore five [recorded examples online](https://orivstelq.github.io/Stratum/) or use a source checkout. Open `site/index.html` in a browser and compare the JSON, Markdown and reasons for allowed, denied, sensitive, invalid and unchanged configurations. See [release scope](docs/release.md) for supported use and the [Phase 3 record](docs/gate-phase-3.md) for historical measurements.
+
+
+### Try the included review
+
+From the root of an extracted v0.3.0 archive, compare the two production snapshots against the included policy.
+
+```sh
+./stratum-gate --base-manifest examples/gate/base/stratum.toml --base-env production \
+  --candidate-manifest examples/gate/candidate/stratum.toml --candidate-env production \
+  --policy examples/gate/trusted/review.toml --json
+```
+
+Expect an allowed decision and exit code 0. A completed denial returns 1. An incomplete review returns 2. Require both a successful exit and a complete, valid allowed report before accepting a change.
