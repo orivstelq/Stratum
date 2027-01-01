@@ -61,22 +61,21 @@ jobs:
         run: |
           version=$(awk '/^## v[0-9]/ {print $2; exit}' CHANGELOG.md)
           commit=$(git rev-parse HEAD)
-          go install -trimpath ./cmd/stratum
+          go install -trimpath ./cmd/stratum ./cmd/stratum-gate ./scripts/gate-summary
           "$GOBIN/stratum" --version
+          "$GOBIN/stratum-gate" --version
+          "$GOBIN/stratum-gate" --base-manifest examples/gate/base/stratum.toml --base-env production --candidate-manifest examples/gate/candidate/stratum.toml --candidate-env production --policy examples/gate/trusted/review.toml --json
           "$GOBIN/stratum" --manifest examples/quickstart/stratum.toml verify --env production
+          go run ./scripts/record-demo "$GOBIN/stratum-gate" "$GOBIN/gate-summary" "$PWD" site/cases.js --check
           scripts/package-release.sh "$version" "$commit" dist
           cat dist/SHA256SUMS
           scripts/smoke-release.sh "$version" "$commit" dist
-      - name: Fuzz parsers
+      - name: Discover and run all seven fuzz targets
         if: runner.os == 'Linux'
         shell: bash
         env:
-          GOMAXPROCS: '2'
-          GOMEMLIMIT: 768MiB
-        run: |
-          for target in FuzzJSON FuzzYAML FuzzTOML FuzzDotenv; do
-            go test ./internal/config -run '^$' -fuzz "^${target}$" -fuzztime=30s -parallel=2 -timeout=90s
-          done
+          FUZZ_PARALLEL: '2'
+        run: bash scripts/fuzz-all.sh
       - name: Scan for known Go vulnerabilities
         shell: bash
         run: |

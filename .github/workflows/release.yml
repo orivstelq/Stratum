@@ -74,9 +74,12 @@ jobs:
           COMMIT: ${{ needs.package.outputs.commit }}
           GOBIN: ${{ runner.temp }}/stratum-source-bin
         run: |
-          go install -trimpath ./cmd/stratum
+          go install -trimpath ./cmd/stratum ./cmd/stratum-gate ./scripts/gate-summary
           "$GOBIN/stratum" --version
+          "$GOBIN/stratum-gate" --version
+          "$GOBIN/stratum-gate" --base-manifest examples/gate/base/stratum.toml --base-env production --candidate-manifest examples/gate/candidate/stratum.toml --candidate-env production --policy examples/gate/trusted/review.toml --json
           "$GOBIN/stratum" --manifest examples/quickstart/stratum.toml verify --env production
+          go run ./scripts/record-demo "$GOBIN/stratum-gate" "$GOBIN/gate-summary" "$PWD" site/cases.js --check
           scripts/smoke-release.sh "$VERSION" "$COMMIT" dist
 
   publish:
@@ -114,11 +117,15 @@ jobs:
           sha256sum -c SHA256SUMS
           for target in linux-amd64 darwin-arm64; do
             name=stratum-$VERSION-$target
+            go run ../scripts/archive.go --verify "$name.tar.gz" "$name" ../scripts/release-inventory.txt
             license="$RUNNER_TEMP/stratum-project-license"
             if ! tar -xOzf "$name.tar.gz" "$name/LICENSE" >"$license" || ! test -s "$license"; then
               printf '%s\n' 'A project LICENSE must be approved and included before publication.' >&2
               exit 1
             fi
+            for item in stratum stratum-gate gate-summary docs/gate-contract.md THIRD_PARTY_NOTICES.md examples/gate/trusted/review.toml; do
+              tar -tzf "$name.tar.gz" "$name/$item" >/dev/null
+            done
           done
           tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha)
           test "$tagged" = "$COMMIT"
@@ -129,15 +136,37 @@ jobs:
             "stratum-$VERSION-linux-amd64.tar.gz" "stratum-$VERSION-darwin-arm64.tar.gz" SHA256SUMS
           gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false
 
-      - name: Verify public downloads and repeat Linux installation
+  public-downloads:
+    needs: [publish, package]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          ref: ${{ needs.package.outputs.commit }}
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Verify public downloads on the native platform
         env:
           VERSION: ${{ github.ref_name }}
           COMMIT: ${{ needs.package.outputs.commit }}
+          EXPECTED: ${{ needs.package.outputs.checksums }}
         run: |
+          test "$(git rev-parse HEAD)" = "$COMMIT"
           mkdir public
           for asset in SHA256SUMS "stratum-$VERSION-linux-amd64.tar.gz" "stratum-$VERSION-darwin-arm64.tar.gz"; do
             curl -fsSL --retry 5 --retry-all-errors -o "public/$asset" \
               "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION/$asset"
-            cmp "dist/$asset" "public/$asset"
           done
+          printf '%s  public/SHA256SUMS\n' "$EXPECTED" | shasum -a 256 -c -
           scripts/smoke-release.sh "$VERSION" "$COMMIT" public

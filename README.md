@@ -114,3 +114,11 @@ On an Apple M2 with Go 1.27.5, the local median for loading and resolving ten JS
 ## Development
 
 From a source checkout, run `go test -count=1 ./...` and `go vet ./...`. The [qualification report](docs/rc1.md#repeat-the-local-gates) includes race, coverage, fuzz and dependency checks. To reproduce the comparison, use `scripts/compare.sh` from a checkout with the v0.1.0 tag available.
+
+## Optional typed change review
+
+The separate local `stratum-gate` companion evaluates effective configuration changes between two manifests or environments using an explicit trusted TOML policy. It verifies both configurations, denies sensitive changes, and reports value-free typed decisions. See the [Gate v1 contract](docs/gate-contract.md) for the local build, runnable examples, exit statuses and limitations. Phase 1 is a development candidate.
+
+Phase 2 adds a supervised worker deadline, optional Markdown review summary and candidate packaging. See the [adoption guide](docs/gate-adoption.md) and [Phase 2 candidate record](docs/gate-phase-2.md) for qualification and trust boundaries.
+
+The local [recorded interactive demonstration](site/index.html) lets reviewers switch between real synthetic allowed, denied, sensitive, schema-error and unchanged cases, including exact JSON and Markdown. [Phase 3 qualification](docs/gate-phase-3.md) records the candidate evidence and remaining release gates. The latest published release remains v0.2.0.

@@ -1,0 +1,4 @@
+[service]
+workers = 0
+[logging]
+enabled = true

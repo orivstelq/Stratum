@@ -69,3 +69,21 @@ scripts/smoke-release.sh v0.2.0 "$(git rev-parse HEAD)" dist
 The packaging script requires an empty output directory. It builds both targets with CGO disabled and trimmed paths, normalizes archive metadata, checks the gzip stream, verifies extracted contents, and writes and checks `SHA256SUMS`. Rebuilding with the same inputs and tools produces the same archive bytes. The smoke script exercises the binary matching the native platform.
 
 Only stable version tags can publish. The tag-only publication workflow reruns native verification and checks each archived binary on its matching OS before publishing. Both archives must include the approved [project license](../LICENSE) before publication.
+
+## Optional Gate candidate (v0.3.0 development)
+
+The candidate archives include `stratum`, `stratum-gate`, `gate-summary`, the Gate examples, contract and notices. Keep the same installation directory for `stratum` and install the other executables alongside it only when desired. Published v0.2.0 archives contain the original CLI only. Use a fresh output directory and the documented `VERSION COMMIT OUTPUT` packaging invocation; for a dirty local development candidate supply the real revision with `-dirty` and a candidate version such as `v0.3.0-rc.1`.
+
+```sh
+GOTOOLCHAIN=local GOTELEMETRY=off GOBIN="$PWD/bin" go install -trimpath ./cmd/stratum ./cmd/stratum-gate ./scripts/gate-summary
+bin/stratum --version
+bin/stratum-gate --version
+```
+
+Keep a copy of any installed prior `stratum` executable before replacing it. To roll back, restore the verified prior executable and remove the added Gate and summary binaries if unused. Configuration files, policies and reports are independent local files. See [Gate adoption](gate-adoption.md) and the [candidate report](gate-phase-2.md).
+
+### Prepared v0.3.0 archive rehearsal
+
+Local stable-version rehearsal archives are stamped with the real dirty revision and are not public downloads. The latest verified public download instructions remain v0.2.0. The trusted candidate smoke script verifies exact archive inventory, root, normalized header metadata, size bounds and checksums before extraction; `scripts/release-inventory.txt` is the independent trusted list. The three executable locations at archive root are `stratum`, `stratum-gate` and `gate-summary`. The `site/` directory contains the local recorded demonstration and does not need a runtime service or external resources.
+
+The SHA256SUMS file must come from an authenticated trusted publisher or a previously qualified digest. Archive structure and matching checksums alone cannot authenticate a publisher. For a local rehearsal use `scripts/smoke-release.sh VERSION COMMIT DIRECTORY` from trusted source with the pinned Go version. Preserve the v0.2.0 executable before upgrading and explicitly remove optional Gate binaries during rollback.

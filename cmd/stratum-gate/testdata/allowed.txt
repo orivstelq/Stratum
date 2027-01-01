@@ -1,0 +1,4 @@
+base "production" schema=validated
+candidate "production" schema=validated
+allowed changed "/service/workers" old=int new=int structural=false reason=granted rules=workers-cap
+allowed changes=1 allowed=1 denied=0

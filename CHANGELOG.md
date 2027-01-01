@@ -1,5 +1,13 @@
 # Changelog
 
+The v0.3.0 notes below are prepared for a local candidate. The latest published release remains v0.2.0.
+
+## v0.3.0
+
+- Add the optional `stratum-gate` companion for typed configuration review using a trusted policy and independent manifest snapshots.
+- Supervise each review in a bounded worker process, with schema prerequisites, sensitive-change denials and value-free versioned decisions.
+- Include the Gate binary, review summary renderer, examples and contract in the candidate archives. Add strict archive preflight, supervised protocol validation and a static recorded-output demonstration.
+
 ## v0.2.0
 
 - Run `stratum verify --all` to check up to 32 environments in name order. Failed and incomplete checks exit 2. Verification leaves secret references unresolved.

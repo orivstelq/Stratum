@@ -1,0 +1,13 @@
+version = 1
+require_schemas = true
+[[grant]]
+id = "workers-cap"
+path = "/service/workers"
+changes = ["changed"]
+kind = "int"
+min = 1
+max = 8
+[[deny]]
+id = "protect-logging"
+path = "/logging"
+scope = "subtree"

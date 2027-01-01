@@ -9,6 +9,14 @@ if [[ $# != 3 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc
   exit 2
 fi
 version=$1 commit=$2 output=$3
+# Use actual checkout identity. Dirty local candidates must be labeled, and
+# a clean release must not be reconstructed from uncommitted source.
+head=$(git rev-parse --verify HEAD)
+if [[ -n $(git status --porcelain --untracked-files=normal) ]]; then head="$head-dirty"; fi
+if [[ $commit != "$head" ]]; then
+  printf '%s\n' 'Commit metadata must match the current checkout and dirty status' >&2
+  exit 2
+fi
 expected_go=$(awk '$1 == "go" { print "go" $2; exit }' go.mod)
 if [[ $(go env GOVERSION) != "$expected_go" ]]; then
   printf 'Release build requires %s\n' "$expected_go" >&2
@@ -28,27 +36,40 @@ go build -trimpath -buildvcs=false -o "$scratch/archive" ./scripts/archive.go
 for target in linux-amd64 darwin-arm64; do
   name=stratum-$version-$target
   root=$scratch/$name
-  mkdir -p "$root/docs" "$root/examples"
+  mkdir -p "$root/docs" "$root/examples" "$root/scripts" "$root/cmd/stratum-gate/testdata" "$root/site"
   cp README.md CHANGELOG.md SECURITY.md THIRD_PARTY_NOTICES.md SPEC.md ARCHITECTURE.md "$root/"
-  cp docs/{installation,json-output,m6-audit,rc1,release}.md "$root/docs/"
+  cp docs/{installation,json-output,m6-audit,rc1,release,gate-contract,gate-phase-1,gate-phase-2,gate-phase-3,gate-adoption}.md "$root/docs/"
   cp -R docs/benchmarks "$root/docs/"
   cp -R licenses "$root/"
-  cp -R examples/quickstart "$root/examples/"
+  cp -R examples/quickstart examples/gate "$root/examples/"
+  cp scripts/gate-review.sh scripts/release-inventory.txt "$root/scripts/"
+  cp site/{index.html,style.css,demo.js,cases.js} "$root/site/"
+  cp cmd/stratum-gate/testdata/* "$root/cmd/stratum-gate/testdata/"
   cp LICENSE "$root/"
   GOOS=${target%-*} GOARCH=${target#*-} CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0 \
     go build -trimpath -buildvcs=false \
     -ldflags "-s -w -buildid= -X main.buildVersion=$version -X main.buildCommit=$commit" \
     -o "$root/stratum" ./cmd/stratum
+  GOOS=${target%-*} GOARCH=${target#*-} CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0 \
+    go build -trimpath -buildvcs=false \
+    -ldflags "-s -w -buildid= -X main.buildVersion=$version -X main.buildCommit=$commit" \
+    -o "$root/stratum-gate" ./cmd/stratum-gate
+  GOOS=${target%-*} GOARCH=${target#*-} CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0 \
+    go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" \
+    -o "$root/gate-summary" ./scripts/gate-summary
   find "$root" -type d -exec chmod 0755 {} +
   find "$root" -type f -exec chmod 0644 {} +
-  chmod 0755 "$root/stratum"
+  chmod 0755 "$root/stratum" "$root/stratum-gate" "$root/gate-summary"
   archive=$name.tar.gz
   (cd "$scratch" && ./archive "$name") >"$output/$archive"
+  "$scratch/archive" --verify "$output/$archive" "$name" "$PWD/scripts/release-inventory.txt"
   gzip -t "$output/$archive"
   unpacked=$(mktemp -d "$scratch/unpack.XXXXXX")
   tar -xzf "$output/$archive" -C "$unpacked"
   diff -r "$root" "$unpacked/$name"
   test -x "$unpacked/$name/stratum"
+  test -x "$unpacked/$name/stratum-gate"
+  test -x "$unpacked/$name/gate-summary"
   archives+=("$archive")
 done
 
