@@ -11,7 +11,11 @@ unset GOMEMLIMIT
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/stratum-phase3-compare.XXXXXX")
 trap 'rm -r "$scratch"' EXIT
 scratch=$(cd "$scratch" && pwd -P)
-baseline=$(git rev-parse 'v0.2.0^{commit}'); printf 'baseline=%s final HEAD=%s dirty\n' "$baseline" "$(git rev-parse HEAD)";go version;uname -sm
+baseline=$(git rev-parse 'v0.2.0^{commit}')
+state=clean
+if [[ -n $(git status --porcelain) ]]; then state=dirty; fi
+printf 'baseline=%s final HEAD=%s %s\n' "$baseline" "$(git rev-parse HEAD)" "$state"
+go version;uname -sm
 mkdir "$scratch/baseline" "$scratch/incoming" "$scratch/final"
 git archive "$baseline" | tar -xf - -C "$scratch/baseline"
 for side in incoming final; do

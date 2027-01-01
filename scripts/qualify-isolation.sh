@@ -10,7 +10,9 @@ command -v podman >/dev/null || blocked 'existing rootless Podman required'
 command -v timeout >/dev/null || blocked 'outer timeout utility required'
 [[ $(podman --remote=false info --format '{{.Host.Security.Rootless}} {{.Host.CgroupVersion}}') == 'true v2' ]] || blocked 'rootless cgroup v2 required'
 if [[ ${1:-} == --preflight ]]; then echo 'Preflight passed; effective enforcement is not yet verified'; exit 0; fi
-[[ $# == 1 ]] || blocked 'usage: qualify-isolation.sh NEW_PRIVATE_EVIDENCE_DIRECTORY'
+host_controls_only=false
+if [[ ${1:-} == --host-controls ]]; then host_controls_only=true; shift; fi
+[[ $# == 1 ]] || blocked 'usage: qualify-isolation.sh [--host-controls] NEW_PRIVATE_EVIDENCE_DIRECTORY'
 mkdir -m 700 "$1" || blocked 'fresh evidence directory required'
 evidence=$(cd "$1" && pwd -P)
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -152,7 +154,16 @@ summary_exit=0;"$scratch/summary" 1 "$evidence/deny.json" > "$evidence/deny.md" 
 for env in absolute parent link; do
   result=0;review "$env" > "$evidence/cross-root-$env.json" 2>"$evidence/cross-root-$env.err" || result=$?
   printf '%s status=%s\n' "$env" "$result" >>"$evidence/cross-root.txt"
+  [[ $result == 0 && ! -s "$evidence/cross-root-$env.err" ]] || blocked 'unexpected synthetic cross-root outcome'
+  printf '{"version":1,"status":"allowed","base":{"environment":"production","schema":"validated"},"candidate":{"environment":"%s","schema":"validated"},"decisions":[],"summary":{"changes":0,"allowed":0,"denied":0}}\n' "$env" > "$evidence/cross-root-$env.expected"
+  cmp "$evidence/cross-root-$env.expected" "$evidence/cross-root-$env.json" || blocked 'unexpected synthetic cross-root report'
+  "$scratch/summary" 0 "$evidence/cross-root-$env.json" > "$evidence/cross-root-$env.md" || blocked 'trusted summary failed on cross-root control'
 done
 podman --remote=false ps --filter ancestor="$image" --format '{{.ID}}' > "$evidence/remaining.txt"
 [[ ! -s "$evidence/remaining.txt" ]] || blocked 'remaining isolated workload'
+# A successful synthetic host observation is not external-input approval.
+if [[ $host_controls_only == true ]]; then
+  printf '%s\n' 'host-controls=PASS; external-candidate=BLOCKED; independent review and origin confinement outstanding' | tee "$evidence/disposition.txt"
+  exit 0
+fi
 blocked 'host boundary controls and authority results require independent review; cross-root origin confinement is not implemented'

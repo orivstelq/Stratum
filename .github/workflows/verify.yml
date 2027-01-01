@@ -37,7 +37,12 @@ jobs:
           git diff --check HEAD^ HEAD
           go version
           test "$(go env GOVERSION)" = "go$(awk '$1 == "go" {print $2}' go.mod)"
+          uname -sm
           go env GOOS GOARCH
+          case "$(uname -s):$(uname -m):$(go env GOOS):$(go env GOARCH)" in
+            Linux:x86_64:linux:amd64|Darwin:arm64:darwin:arm64) ;;
+            *) exit 1 ;;
+          esac
           unformatted=$(gofmt -l cmd internal scripts)
           if [[ -n "$unformatted" ]]; then
             printf '%s\n' "$unformatted"
@@ -82,3 +87,38 @@ jobs:
           export GOBIN="$RUNNER_TEMP/stratum-tools"
           go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
           "$GOBIN/govulncheck" -show verbose -test ./...
+
+  synthetic-isolation-host-only:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/typed-review-gate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GOTOOLCHAIN: local
+      GOTELEMETRY: "off"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Observe rootless host controls using maintainer synthetic fixtures
+        shell: bash
+        run: |
+          uname -sm
+          git log -1 --format='%H %T'
+          podman --version
+          go mod download
+          go mod verify
+          evidence="$RUNNER_TEMP/isolation-evidence"
+          result=0
+          bash scripts/qualify-isolation.sh --host-controls "$evidence" || result=$?
+          for file in source-identity.txt trusted-tool-digests.txt build.txt image-identity.txt fixture-digests.txt effective.json cpu.txt memory.txt memory-outside.txt network.txt cancellation.txt container-inspect.txt allow.json deny.json cross-root.txt cross-root-absolute.json cross-root-parent.json cross-root-link.json remaining.txt disposition.txt; do
+            if [[ -f "$evidence/$file" ]]; then
+              printf '\n%s\n' "$file"
+              cat "$evidence/$file"
+            fi
+          done
+          exit "$result"
