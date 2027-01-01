@@ -58,6 +58,7 @@ jobs:
           awk '/^[[:space:]]*--- PASS:/ {passed++} /^[[:space:]]*--- SKIP:/ {skipped++}
                END {printf "Passed %d, skipped %d (including subtests)\n", passed, skipped}' "$RUNNER_TEMP/tests.log"
           go test -race -count=1 -timeout=5m ./...
+          go test -cover -count=1 -timeout=5m ./...
           go build ./...
       - name: Install and exercise the proposed release on the native host
         if: github.ref_type != 'tag'
@@ -75,6 +76,11 @@ jobs:
           scripts/package-release.sh "$version" "$commit" dist
           cat dist/SHA256SUMS
           scripts/smoke-release.sh "$version" "$commit" dist
+      - name: Rehearse native upgrade and rollback to verified v0.2.0
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/typed-review-gate'
+        run: |
+          version=$(awk '/^## v[0-9]/ {print $2; exit}' CHANGELOG.md)
+          bash scripts/qualify-rollback.sh "$version" "$(git rev-parse HEAD)" dist
       - name: Discover and run all seven fuzz targets
         if: runner.os == 'Linux'
         shell: bash
