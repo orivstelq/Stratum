@@ -1,5 +1,0 @@
-version = 1
-
-[environments.local]
-layers = ["service.toml"]
-exports = { SERVICE_PORT = "/service/port" }

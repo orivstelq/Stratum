@@ -1,1 +1,0 @@
-{"version":1,"status":"allowed","base":{"environment":"production","schema":"validated"},"candidate":{"environment":"production","schema":"validated"},"decisions":[{"path":"/service/workers","change":"changed","old_kind":"int","new_kind":"int","structural":false,"rule_ids":["workers-cap"],"allowed":true,"reason":"granted"}],"summary":{"changes":1,"allowed":1,"denied":0}}

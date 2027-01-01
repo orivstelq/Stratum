@@ -1,6 +1,0 @@
-added "/FEATURE" new string "literal # value"
-changed "/a~1b~0" old string <redacted> new string <redacted>
-removed "/empty" old map {}
-added "/empty/new" new bool true
-changed "/items" old array [float 1, map {"n": int 9223372036854775807}] new array [int 1, map {"n": int 9223372036854775807}]
-changed "/workers" old int 2 new int 4

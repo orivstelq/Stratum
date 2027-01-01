@@ -1,4 +1,0 @@
-[service]
-workers = 4
-[logging]
-enabled = true

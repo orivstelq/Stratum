@@ -1,9 +1,0 @@
-version=1
-[environments.base]
-layers=["base.json"]
-schema="schema.json"
-[environments.prod]
-imports=["base","base"]
-layers=["update.yaml","local.env","final.toml"]
-schema="schema.json"
-exports={ WORKERS="/workers" }

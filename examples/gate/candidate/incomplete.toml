@@ -1,7 +1,0 @@
-[service]
-workers = 2
-[logging]
-enabled = true
-
-[auth]
-token = "secret://env/SYNTHETIC_REFERENCE"

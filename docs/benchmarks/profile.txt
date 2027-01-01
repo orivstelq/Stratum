@@ -1,8 +1,0 @@
-goos: darwin
-goarch: arm64
-pkg: github.com/orivstelq/stratum/internal/config
-cpu: Apple M2
-BenchmarkParse5000Keys/toml-2                  	      76	  30434046 ns/op	   2.26 MB/s	 2436181 B/op	   15633 allocs/op
-BenchmarkResolveFileBacked10Layers5000Keys-2   	      56	  39695498 ns/op	58758462 B/op	  416248 allocs/op
-PASS
-ok  	github.com/orivstelq/stratum/internal/config	4.820s
